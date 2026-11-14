@@ -61,20 +61,30 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.35, 0.95, 0.75, 1)
 theme_override_font_sizes/font_size = 14
-text = "Misiones Activas: 1 (Luna) y 5 (ISS)"
+text = "Misiones Activas: 1 (Luna), 2 (Lado Oscuro) y 5 (ISS)"
 
-[node name="DestacadaBox" type="VBoxContainer" parent="Margen/RootVBox"]
+[node name="CardsScroll" type="ScrollContainer" parent="Margen/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CardsVBox" type="VBoxContainer" parent="Margen/RootVBox/CardsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="DestacadaBox" type="VBoxContainer" parent="Margen/RootVBox/CardsScroll/CardsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="LabelProximas" type="Label" parent="Margen/RootVBox"]
+[node name="LabelProximas" type="Label" parent="Margen/RootVBox/CardsScroll/CardsVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.76, 0.88, 1)
 theme_override_font_sizes/font_size = 15
 text = "Campaña Completa (Próximas Misiones)"
 
-[node name="ProximasGrid" type="GridContainer" parent="Margen/RootVBox"]
+[node name="ProximasGrid" type="GridContainer" parent="Margen/RootVBox/CardsScroll/CardsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0

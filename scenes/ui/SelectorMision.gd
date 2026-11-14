@@ -3,7 +3,7 @@ extends Control
 ## Mission selector screen (run/main_scene) for Odisea Orbital.
 ## Lists all 5 missions from GameState.MISIONES_CONFIG and launches Hangar3D for enabled missions.
 
-const ORDEN_MISIONES: Array[String] = ["luna", "iss", "lado_oscuro", "sol", "marte"]
+const ORDEN_MISIONES: Array[String] = ["luna", "lado_oscuro", "iss", "sol", "marte"]
 
 @onready var _destacada_box: VBoxContainer = %DestacadaBox
 @onready var _proximas_grid: GridContainer = %ProximasGrid

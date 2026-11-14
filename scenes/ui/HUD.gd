@@ -47,12 +47,20 @@ func _refrescar_telemetria() -> void:
 	var tel: Dictionary = GameState.telemetria
 	var iss: Dictionary = GameState.iss_progreso
 	var luna: Dictionary = GameState.luna_progreso
+	var oscuro: Dictionary = GameState.oscuro_progreso
 	var es_luna := GameState.mision_actual == "luna"
+	var es_oscuro := GameState.mision_actual == "lado_oscuro"
+	var apagon := es_oscuro and (bool(oscuro.get("en_apagon", false)) or float(tel.get("senal_tierra", 100.0)) <= 5.0)
 
 	var vel_vec: Vector2 = tel.get("velocidad", Vector2.ZERO)
 	var rapidez: float = vel_vec.length()
 
-	if es_luna:
+	if apagon:
+		_lbl_velocidad.text = "VEL: --- (SIN SEÑAL)"
+		_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
+		_lbl_distancia.text = "ZONA: -- (A CIEGAS)"
+		_lbl_distancia.add_theme_color_override("font_color", Color(1.0, 0.52, 0.36))
+	elif es_luna or es_oscuro:
 		var patas_ok := bool(luna.get("patas_intactas", false)) and bool(luna.get("patas_equipadas", false))
 		var vel_lim: float = 5.0 if patas_ok else 2.5
 		_lbl_velocidad.text = "VEL: %.2f m/s (< %.2f)" % [rapidez, vel_lim]
@@ -90,21 +98,52 @@ func _refrescar_telemetria() -> void:
 
 	var comb: float = float(tel.get("combustible", 0.0))
 	var comb_max: float = maxf(1.0, float(tel.get("combustible_max", 100.0)))
-	_lbl_combustible.text = "COMB: %.0f / %.0f" % [comb, comb_max]
-	_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if comb <= 10.0 else Color(0.92, 0.96, 1.0))
-	_bar_comb.max_value = comb_max
-	_bar_comb.value = clampf(comb, 0.0, comb_max)
-	_bar_comb.modulate = Color(1.0, 0.4, 0.35) if comb <= 15.0 else Color(0.95, 0.68, 0.25)
-
 	var eng: float = float(tel.get("energia", 0.0))
 	var eng_max: float = maxf(1.0, float(tel.get("energia_max", 100.0)))
-	_lbl_energia.text = "ENERGÍA: %.0f / %.0f" % [eng, eng_max]
-	_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.92, 0.96, 1.0))
-	_bar_energia.max_value = eng_max
-	_bar_energia.value = clampf(eng, 0.0, eng_max)
-	_bar_energia.modulate = Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.32, 0.88, 1.0)
+	if apagon:
+		_lbl_combustible.text = "COMB: --- / ---"
+		_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
+		_bar_comb.max_value = comb_max
+		_bar_comb.value = 0.0
+		_bar_comb.modulate = Color(0.5, 0.2, 0.2)
 
-	if es_luna:
+		_lbl_energia.text = "ENERGÍA: --- / ---"
+		_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
+		_bar_energia.max_value = eng_max
+		_bar_energia.value = 0.0
+		_bar_energia.modulate = Color(0.5, 0.2, 0.2)
+	else:
+		_lbl_combustible.text = "COMB: %.0f / %.0f" % [comb, comb_max]
+		_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if comb <= 10.0 else Color(0.92, 0.96, 1.0))
+		_bar_comb.max_value = comb_max
+		_bar_comb.value = clampf(comb, 0.0, comb_max)
+		_bar_comb.modulate = Color(1.0, 0.4, 0.35) if comb <= 15.0 else Color(0.95, 0.68, 0.25)
+
+		_lbl_energia.text = "ENERGÍA: %.0f / %.0f" % [eng, eng_max]
+		_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.92, 0.96, 1.0))
+		_bar_energia.max_value = eng_max
+		_bar_energia.value = clampf(eng, 0.0, eng_max)
+		_bar_energia.modulate = Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.32, 0.88, 1.0)
+
+	if apagon:
+		_lbl_fase_iss.text = "ALTITUD: --- | EN SOMBRA"
+		_lbl_estacion_com.text = "REPETIDOR: SIN ENLACE"
+	elif es_oscuro:
+		var altitud: float = float(tel.get("altitud", 0.0))
+		var zona_luz := "SOMBRA" if bool(oscuro.get("en_sombra", false)) else "SOLAR"
+		_lbl_fase_iss.text = "ALTITUD: %.1f m | %s" % [altitud, zona_luz]
+		var rep_eq := bool(oscuro.get("repetidor_equipado", false))
+		var rep_desp := bool(oscuro.get("repetidor_desplegado", false))
+		var rep_los := bool(oscuro.get("repetidor_en_linea_vista", false))
+		if rep_los:
+			_lbl_estacion_com.text = "REP: EN ÓRBITA (OK)"
+		elif rep_desp:
+			_lbl_estacion_com.text = "REP: TARDÍO (SIN LoS)"
+		elif rep_eq:
+			_lbl_estacion_com.text = "REP: PULSA [R] ÓRBITA"
+		else:
+			_lbl_estacion_com.text = "REP: NO EQUIPADO"
+	elif es_luna:
 		var altitud: float = float(tel.get("altitud", 0.0))
 		_lbl_fase_iss.text = "ALTITUD: %.1f m | GRAV 1.62" % altitud
 		var patas_eq := bool(luna.get("patas_equipadas", false))
@@ -122,7 +161,12 @@ func _refrescar_telemetria() -> void:
 
 	var temp: float = float(tel.get("temperatura", 20.0))
 	var senal: float = float(tel.get("senal_tierra", 100.0))
-	_lbl_temp_senal.text = "TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal]
+	if apagon:
+		_lbl_temp_senal.text = "TEMP: --- | SEÑAL: 0%"
+		_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
+	else:
+		_lbl_temp_senal.text = "TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal]
+		_lbl_temp_senal.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
 
 	var integridad := _obtener_integridad_jugador()
 	var ciencia: int = int(tel.get("ciencia_obtenida", 0))
@@ -144,10 +188,11 @@ func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 func _actualizar_hints_controles() -> void:
 	if _lbl_controles_hint == null:
 		return
+	var extra_rep := "  |  R: Soltar Repetidor" if GameState.mision_actual == "lado_oscuro" else ""
 	if Input.get_connected_joypads().is_empty():
-		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino (< 0.5 m/s)  |  Espacio: Freno  |  C: Cámara"
+		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  C: Cámara%s" % extra_rep
 	else:
-		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara"
+		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara%s" % extra_rep
 
 
 func _flecha_para_vector(v: Vector2) -> String:
