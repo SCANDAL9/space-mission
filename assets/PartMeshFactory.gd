@@ -240,6 +240,23 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			footpad.material_override = make_material(Color(0.38, 0.42, 0.48), 0.85, 0.4)
 			root.add_child(footpad)
 
+		"radiador_termico":
+			var manifold := MeshInstance3D.new()
+			var rod := BoxMesh.new()
+			rod.size = Vector3(0.24, 0.56, 0.16)
+			manifold.mesh = rod
+			manifold.material_override = make_material(Color(0.72, 0.42, 0.22), 0.75, 0.28)
+			root.add_child(manifold)
+
+			for fin_y in [-0.18, 0.0, 0.18]:
+				var fin := MeshInstance3D.new()
+				var plate := BoxMesh.new()
+				plate.size = Vector3(0.86, 0.08, 0.44)
+				fin.mesh = plate
+				fin.position = Vector3(0.0, fin_y, 0.0)
+				fin.material_override = make_material(Color(0.88, 0.9, 0.94), 0.65, 0.25, Color(0.9, 0.35, 0.12), 0.22)
+				root.add_child(fin)
+
 		_:
 			var fallback := MeshInstance3D.new()
 			var box := BoxMesh.new()

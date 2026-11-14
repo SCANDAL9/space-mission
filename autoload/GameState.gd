@@ -45,9 +45,10 @@ const MISIONES_CONFIG: Dictionary = {
 		"presupuesto_max": 13000,
 		"masa_maxima": 2400.0,
 		"gravedad": 0.5,
-		"descripcion": "Escudo térmico frontal obligatorio para resistir radiación solar extrema.",
-		"escena": "",
-		"habilitada": false
+		"temp_critica": 1000.0,
+		"descripcion": "Escudo térmico frontal obligatorio y radiadores para resistir radiación solar extrema.",
+		"escena": "res://scenes/misiones/MisionSol.tscn",
+		"habilitada": true
 	},
 	"marte": {
 		"numero": 4,
@@ -226,6 +227,16 @@ var catalogo_piezas: Dictionary = {
 		"energia": 0.0,
 		"ciencia": 10,
 		"descripcion": "Tren telescópico que absorbe impactos verticales hasta 5.0 m/s en superficie."
+	},
+	"radiador_termico": {
+		"nombre": "Radiador Térmico",
+		"tipo": "radiador",
+		"costo": 1100,
+		"masa": 140.0,
+		"enfriamiento": 28.0,
+		"energia": -5.0,
+		"ciencia": 0,
+		"descripcion": "Aletas disipadoras que expulsan calor extremo hacia el espacio profundo."
 	}
 }
 
@@ -282,6 +293,21 @@ var oscuro_progreso: Dictionary = {
 	"zona_objetivo": Vector2(13.0, 0.0),
 	"distancia_zona": 0.0,
 	"zona_direccion": Vector2.RIGHT
+}
+var sol_progreso: Dictionary = {
+	"escudo_frontal": false,
+	"tiene_radiador": false,
+	"tiene_espectrometro": false,
+	"espectrometro_lado": 0,
+	"enfriamiento_total": 0.0,
+	"piezas_fragiles": 0,
+	"radiacion_actual": 0.0,
+	"flujo_neto": 0.0,
+	"escudo_alineado": true,
+	"escaneo_activo": false,
+	"escaneo_progreso": 0.0,
+	"temp_pico": 20.0,
+	"distancia_sol": 30.0
 }
 
 
@@ -340,6 +366,19 @@ func cargar_preset_lado_oscuro() -> void:
 	])
 
 
+func cargar_preset_sol() -> void:
+	establecer_piezas([
+		{"id_pieza": "escudo_carbono", "grid_pos": Vector2i(0, 1)},
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0)},
+		{"id_pieza": "espectrometro", "grid_pos": Vector2i(1, 0)},
+		{"id_pieza": "bateria_li", "grid_pos": Vector2i(1, 1)},
+		{"id_pieza": "radiador_termico", "grid_pos": Vector2i(-1, -1)},
+		{"id_pieza": "radiador_termico", "grid_pos": Vector2i(1, -1)}
+	])
+
+
 func establecer_piezas(nuevas: Array) -> void:
 	piezas_instaladas.clear()
 	for item in nuevas:
@@ -362,6 +401,12 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 	var tiene_rcs_fino: bool = false
 	var patas_count: int = 0
 	var repetidor_count: int = 0
+	var radiador_count: int = 0
+	var enfriamiento_total: float = 0.0
+	var tiene_escudo_frontal: bool = false
+	var tiene_espectrometro: bool = false
+	var espectrometro_lado: int = 0
+	var piezas_fragiles: int = 0
 	var modulos_iss: Array[String] = []
 	var errores: Array[String] = []
 
@@ -393,6 +438,19 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 			patas_count += 1
 		elif tipo == "repetidor":
 			repetidor_count += 1
+			piezas_fragiles += 1
+		elif tipo == "panel_solar":
+			piezas_fragiles += 1
+		elif tipo == "escudo_termico":
+			if grid_pos == Vector2i(0, 1):
+				tiene_escudo_frontal = true
+		elif tipo == "radiador":
+			radiador_count += 1
+			enfriamiento_total += float(datos.get("enfriamiento", 0.0))
+		elif id_pieza == "espectrometro":
+			tiene_espectrometro = true
+			if espectrometro_lado == 0:
+				espectrometro_lado = grid_pos.x
 		elif tipo == "modulo_iss":
 			var fase: String = str(datos.get("fase_iss", ""))
 			if fase != "" and not modulos_iss.has(fase):
@@ -400,6 +458,7 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 
 	var tiene_patas: bool = patas_count > 0
 	var tiene_repetidor: bool = repetidor_count > 0
+	var tiene_radiador: bool = radiador_count > 0
 	var grav_actual: float = float(obtener_config_mision_actual().get("gravedad", 0.0))
 	var twr_mision: float = 0.0
 	if grav_actual > 0.0 and masa_total > 0.0:
@@ -421,6 +480,8 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		errores.append("Presupuesto excedido ($%d / $%d)." % [costo_total, presupuesto_max])
 	if masa_total > masa_maxima:
 		errores.append("Masa máxima excedida (%.0f kg / %.0f kg)." % [masa_total, masa_maxima])
+	if mision_actual == "sol" and not tiene_escudo_frontal:
+		errores.append("Misión Solar exige Escudo Térmico instalado al frente (ranura Arriba 0,1).")
 
 	return {
 		"costo_total": costo_total,
@@ -438,6 +499,13 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		"patas_count": patas_count,
 		"tiene_repetidor": tiene_repetidor,
 		"repetidor_count": repetidor_count,
+		"tiene_escudo_frontal": tiene_escudo_frontal,
+		"tiene_radiador": tiene_radiador,
+		"radiador_count": radiador_count,
+		"enfriamiento_total": enfriamiento_total,
+		"tiene_espectrometro": tiene_espectrometro,
+		"espectrometro_lado": espectrometro_lado,
+		"piezas_fragiles": piezas_fragiles,
 		"twr_mision": twr_mision,
 		"modulos_iss": modulos_iss,
 		"errores": errores,
@@ -498,6 +566,21 @@ func preparar_vuelo() -> Dictionary:
 		"distancia_zona": 0.0,
 		"zona_direccion": Vector2.RIGHT
 	}
+	sol_progreso = {
+		"escudo_frontal": bool(resumen.get("tiene_escudo_frontal", false)),
+		"tiene_radiador": bool(resumen.get("tiene_radiador", false)),
+		"tiene_espectrometro": bool(resumen.get("tiene_espectrometro", false)),
+		"espectrometro_lado": int(resumen.get("espectrometro_lado", 0)),
+		"enfriamiento_total": float(resumen.get("enfriamiento_total", 0.0)),
+		"piezas_fragiles": int(resumen.get("piezas_fragiles", 0)),
+		"radiacion_actual": 0.0,
+		"flujo_neto": 0.0,
+		"escudo_alineado": true,
+		"escaneo_activo": false,
+		"escaneo_progreso": 0.0,
+		"temp_pico": 20.0,
+		"distancia_sol": 30.0
+	}
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
 	if com.length() >= 0.2:
@@ -524,6 +607,18 @@ func preparar_vuelo() -> Dictionary:
 			registrar_decision("Sin Satélite Repetidor en Misión Lado Oscuro: cruzar detrás de la Luna provocará pérdida total de telemetría (vuelo a ciegas).")
 		if float(resumen.get("energia_max", 0.0)) < 150.0:
 			registrar_decision("Capacidad de batería ajustada (%.0f u) para eclipse lunar donde los paneles solares no generan." % float(resumen.get("energia_max", 0.0)))
+
+	if mision_actual == "sol":
+		if bool(resumen.get("tiene_escudo_frontal", false)):
+			registrar_decision("Escudo Térmico frontal armado al frente (0,1): mantén la nariz apuntando al Sol al acercarte al perihelio.")
+		else:
+			registrar_decision("Sin Escudo Térmico frontal: la sonda quedará expuesta a radiación solar extrema (> 1000°C).")
+		if float(resumen.get("enfriamiento_total", 0.0)) > 0.0:
+			registrar_decision("Radiadores instalados (disipación -%.0f°C/s): ayudan a estabilizar temperatura tras cada barrido lateral." % float(resumen.get("enfriamiento_total", 0.0)))
+		else:
+			registrar_decision("Sin Radiadores Térmicos: el calor acumulado tras girar será difícil de disipar.")
+		if int(resumen.get("piezas_fragiles", 0)) > 0:
+			registrar_decision("Advertencia solar: %d pieza(s) frágil(es) expuesta(s) incrementan la absorción térmica." % int(resumen.get("piezas_fragiles", 0)))
 
 	if float(resumen["balance_energetico"]) < 0.0:
 		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))
