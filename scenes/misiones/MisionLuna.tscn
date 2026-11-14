@@ -1,0 +1,61 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/misiones/MisionLuna.gd" id="1_luna"]
+
+[sub_resource type="Environment" id="Environment_luna"]
+background_mode = 1
+background_color = Color(0.008, 0.01, 0.022, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.2, 0.22, 0.28, 1)
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.55
+glow_bloom = 0.18
+
+[sub_resource type="SphereMesh" id="SphereMesh_tierra_lejana"]
+radius = 4.2
+height = 8.4
+radial_segments = 36
+rings = 18
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tierra_lejana"]
+albedo_color = Color(0.14, 0.44, 0.88, 1)
+roughness = 0.6
+emission_enabled = true
+emission = Color(0.06, 0.2, 0.48, 1)
+emission_energy_multiplier = 0.45
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_suelo"]
+size = Vector3(80, 2, 6)
+
+[node name="MisionLuna" type="Node3D"]
+script = ExtResource("1_luna")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_luna")
+
+[node name="SolLunar" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 16, 22, 14)
+light_color = Color(1, 0.98, 0.94, 1)
+light_energy = 1.95
+shadow_enabled = true
+
+[node name="LuzRelleno" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.939693, 0.17101, -0.296198, 0, 0.866025, 0.5, 0.34202, -0.469846, 0.813798, -10, 6, 8)
+light_color = Color(0.5, 0.62, 0.82, 1)
+light_energy = 0.35
+
+[node name="TierraCielo" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 21, -34)
+mesh = SubResource("SphereMesh_tierra_lejana")
+surface_material_override/0 = SubResource("StandardMaterial3D_tierra_lejana")
+
+[node name="SuperficieLunar" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+
+[node name="ColisionSuelo" type="CollisionShape3D" parent="SuperficieLunar"]
+shape = SubResource("BoxShape3D_suelo")
+
+[node name="FallbackCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.984808, 0.173648, 0, -0.173648, 0.984808, 0, 7.5, 21)
+fov = 52.0
