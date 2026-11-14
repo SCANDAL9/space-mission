@@ -13,12 +13,12 @@ Feature tracking document for **Odisea Orbital** (*Orbital Odyssey*), implementi
 
 ## Tasks
 
-- [ ] **T1** (`S1, S2`) | Route: `inline` | Commit: pending — Bootstrap repo (`PROJECT_CONTEXT.md`, `.gitignore`, `project.godot`, `autoload/GameState.gd`, `assets/materials.gd` si aplica, y pruebas unitarias de `GameState`).
-- [ ] **T2** (`S3`) | Route: `delegated` (Disjoint surface: `scenes/hangar/`) | Commit: pending — Hangar 3D modular, catálogo extendido con módulos ISS y RCS finos, cálculo de stats y centro de masa, cámara `C`.
-- [ ] **T3** (`S4`) | Route: `delegated` (Disjoint surface: `scenes/nave/`) | Commit: pending — `NaveJugador.tscn`, `ControlVuelo.gd`, `SistemaDanos.gd`: construcción 3D desde `GameState`, propulsión + RCS fino, física 2.5D, cámara `C` y colisiones.
-- [ ] **T4** (`S5`) | Route: `delegated` (Disjoint surface: `scenes/misiones/`) | Commit: pending — `MisionISS.tscn` y `MisionISS.gd`: entorno 0G, estación ISS por fases (Energía, Habitación, Laboratorio), validación de acoplamiento `< 0.5 m/s` y actualización de masa/centro de masa de la estación.
-- [ ] **T5** (`S3, S6`) | Route: `delegated` (Disjoint surface: `scenes/ui/`) | Commit: pending — `SelectorMision.tscn`, `HUD.tscn`, `ReporteFinal.tscn` conectados a `GameState`.
-- [ ] **T6** (`S1-S6`) | Route: `inline` | Commit: pending — Seam integration, scene flow wiring (`SelectorMision` -> `Hangar3D` -> `MisionISS` -> `ReporteFinal`), y suite headless de verificación en Godot.
+- [x] **T1** (`S1, S2`) | Route: `inline` | Commit: `d6179e2` — Bootstrap repo (`PROJECT_CONTEXT.md`, `.gitignore`, `project.godot`, `autoload/GameState.gd`, `assets/PartMeshFactory.gd`, y pruebas unitarias de `GameState`).
+- [x] **T2** (`S3`) | Route: `delegated` (Disjoint surface: `scenes/hangar/`) | Commit: `233abe3` — Hangar 3D modular, catálogo extendido con módulos ISS y RCS finos, cálculo de stats y centro de masa, cámara `C`.
+- [x] **T3** (`S4`) | Route: `inline` (resumed after stalled subagent; surface: `scenes/nave/`) | Commit: `5b4b594` — `NaveJugador.tscn`, `ControlVuelo.gd`, `SistemaDanos.gd`: construcción 3D desde `GameState`, propulsión + RCS fino, física 2.5D, cámara `C` y colisiones.
+- [x] **T4** (`S5`) | Route: `delegated` (Disjoint surface: `scenes/misiones/`) | Commit: `2aedac0` — `MisionISS.tscn` y `MisionISS.gd`: entorno 0G, estación ISS por fases (Energía, Habitación, Laboratorio), validación de acoplamiento `< 0.5 m/s` y actualización de masa/centro de masa de la estación.
+- [x] **T5** (`S3, S6`) | Route: `inline` (resumed after stalled subagent; surface: `scenes/ui/`) | Commit: `8245406` — `SelectorMision.tscn`, `HUD.tscn`, `ReporteFinal.tscn` conectados a `GameState`.
+- [x] **T6** (`S1-S6`) | Route: `inline` | Commit: `pending` — Seam integration, scene flow wiring (`SelectorMision` -> `Hangar3D` -> `MisionISS` -> `ReporteFinal`), y suite headless de verificación en Godot (`TEST_GAMESTATE_OK`, `TEST_E2E_ISS_OK`).
 
 ## Log
 
