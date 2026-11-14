@@ -60,8 +60,13 @@ func _leer_capacidades_de_gamestate() -> void:
 				empuje_fino_acum += float(datos.get("empuje_fino", 90.0))
 
 	var masa_ref: float = _nave.mass if _nave != null else 1200.0
-	_empuje_principal = maxf(masa_ref * 2.8, empuje_motores * 2.5)
-	_empuje_rcs = maxf(masa_ref * 2.2, empuje_fino_acum * 4.5 if _tiene_rcs_fino else empuje_motores * 1.1)
+	var gravedad: float = float(GameState.obtener_config_mision_actual().get("gravedad", 0.0))
+	if gravedad > 0.0:
+		_empuje_principal = maxf(600.0, empuje_motores * 4.8)
+		_empuje_rcs = maxf(masa_ref * 1.45, empuje_motores * 1.6)
+	else:
+		_empuje_principal = maxf(masa_ref * 2.8, empuje_motores * 2.5)
+		_empuje_rcs = maxf(masa_ref * 2.2, empuje_fino_acum * 4.5 if _tiene_rcs_fino else empuje_motores * 1.1)
 	_consumo_comb_por_seg = maxf(0.8, consumo_comb * 0.35)
 	_generacion_solar_por_seg = energia_neta
 	_com_offset = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)

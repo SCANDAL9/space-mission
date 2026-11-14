@@ -19,6 +19,7 @@ const TIPO_A_CATEGORIA: Dictionary = {
 	"panel_solar": "Energía/Combustible",
 	"bateria": "Energía/Combustible",
 	"modulo_iss": "Módulos ISS",
+	"aterrizaje": "Ciencia/Defensa",
 	"escudo_termico": "Ciencia/Defensa",
 	"sensor": "Ciencia/Defensa",
 	"repetidor": "Ciencia/Defensa",
@@ -139,6 +140,10 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 	if ciencia > 0:
 		partes.append("Ciencia +%d" % ciencia)
 
+	var amort := float(datos.get("amortiguacion", 0.0))
+	if amort > 0.0:
+		partes.append("Soporta %.1f m/s" % amort)
+
 	return " | ".join(partes)
 
 
@@ -186,6 +191,10 @@ func formatear_detalle(id_pieza: String) -> String:
 	var fase_iss := str(datos.get("fase_iss", ""))
 	if fase_iss != "":
 		lineas.append("Fase ISS requerida: %s" % fase_iss.capitalize())
+
+	var amort := float(datos.get("amortiguacion", 0.0))
+	if amort > 0.0:
+		lineas.append("Amortiguación de aterrizaje: hasta %.1f m/s" % amort)
 
 	var desc := str(datos.get("descripcion", ""))
 	if desc != "":

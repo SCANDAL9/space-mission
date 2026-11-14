@@ -17,6 +17,16 @@ func vincular_nave(nave: RigidBody3D) -> void:
 		_nave.body_entered.connect(_on_nave_body_entered)
 
 
+func _obtener_limite_impacto() -> float:
+	if GameState.mision_actual == "iss":
+		return 0.5
+	if GameState.mision_actual == "luna":
+		var tiene_patas: bool = bool(GameState.luna_progreso.get("patas_equipadas", false))
+		var patas_ok: bool = bool(GameState.luna_progreso.get("patas_intactas", false))
+		return 5.0 if (tiene_patas and patas_ok) else 2.5
+	return 5.0
+
+
 func _on_nave_body_entered(body: Node) -> void:
 	if _nave == null or _mision_fallida_emitida:
 		return
@@ -26,18 +36,26 @@ func _on_nave_body_entered(body: Node) -> void:
 	_ultimo_impacto_ms = ahora
 
 	var vel_impacto: float = _nave.linear_velocity.length()
-	var limite: float = 0.5 if GameState.mision_actual == "iss" else 5.0
+	var limite: float = _obtener_limite_impacto()
 	if vel_impacto >= limite:
 		evaluar_impacto(vel_impacto, "Colisión física contra %s" % body.name)
 
 
 func evaluar_impacto(velocidad_impacto: float, contexto: String = "") -> Dictionary:
-	var limite: float = 0.5 if GameState.mision_actual == "iss" else 5.0
+	var limite: float = _obtener_limite_impacto()
 	var dano: float = 0.0
 
 	if velocidad_impacto >= limite:
 		var exceso: float = velocidad_impacto - limite
-		dano = clampf(15.0 + exceso * 28.0, 15.0, 100.0)
+		if GameState.mision_actual == "luna":
+			if velocidad_impacto >= 8.5:
+				dano = 100.0
+			else:
+				dano = clampf(55.0 + exceso * 18.0, 55.0, 100.0)
+			if bool(GameState.luna_progreso.get("patas_intactas", false)):
+				GameState.luna_progreso["patas_intactas"] = false
+		else:
+			dano = clampf(15.0 + exceso * 28.0, 15.0, 100.0)
 		integridad_casco = maxf(0.0, integridad_casco - dano)
 
 		var detalle := contexto if contexto != "" else "Impacto estructural"
