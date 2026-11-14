@@ -458,6 +458,8 @@ func _on_btn_preset_iss_pressed() -> void:
 		GameState.cargar_preset_luna()
 	elif GameState.mision_actual == "lado_oscuro":
 		GameState.cargar_preset_lado_oscuro()
+	elif GameState.mision_actual == "sol":
+		GameState.cargar_preset_sol()
 	else:
 		GameState.cargar_preset_iss()
 
@@ -529,6 +531,8 @@ func _actualizar_encabezado_mision() -> void:
 			_btn_preset_iss.text = "Cargar Preset Lunar (Recomendado)"
 		elif GameState.mision_actual == "lado_oscuro":
 			_btn_preset_iss.text = "Cargar Preset Lado Oscuro (Recomendado)"
+		elif GameState.mision_actual == "sol":
+			_btn_preset_iss.text = "Cargar Preset Sonda Solar (Recomendado)"
 		else:
 			_btn_preset_iss.text = "Cargar Preset ISS (Diseño Recomendado)"
 
@@ -624,6 +628,11 @@ func _actualizar_metricas_y_validacion() -> void:
 	var tiene_patas := bool(resumen.get("tiene_patas", false))
 	var patas_count := int(resumen.get("patas_count", 0))
 	var tiene_repetidor := bool(resumen.get("tiene_repetidor", false))
+	var tiene_escudo_frontal := bool(resumen.get("tiene_escudo_frontal", false))
+	var tiene_radiador := bool(resumen.get("tiene_radiador", false))
+	var enfriamiento := float(resumen.get("enfriamiento_total", 0.0))
+	var tiene_espectrometro := bool(resumen.get("tiene_espectrometro", false))
+	var piezas_fragiles := int(resumen.get("piezas_fragiles", 0))
 	if GameState.mision_actual == "iss":
 		_lbl_modulos_iss.visible = true
 		var texto_modulos := "Módulos ISS: "
@@ -648,6 +657,11 @@ func _actualizar_metricas_y_validacion() -> void:
 		var pat_txt := "%d Patas" % patas_count if tiene_patas else "Sin Patas"
 		_lbl_modulos_iss.text = "%s  |  %s" % [rep_txt, pat_txt]
 		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if tiene_repetidor else Color(1.0, 0.75, 0.25))
+	elif GameState.mision_actual == "sol":
+		_lbl_modulos_iss.visible = true
+		var esc_txt := "Escudo Frontal: SÍ" if tiene_escudo_frontal else "Escudo Frontal: FALTA (0,1)"
+		_lbl_modulos_iss.text = "%s  |  Radiadores: -%.0f°C/s" % [esc_txt, enfriamiento]
+		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if (tiene_escudo_frontal and tiene_radiador) else Color(1.0, 0.75, 0.25))
 	else:
 		_lbl_modulos_iss.visible = false
 
@@ -678,6 +692,13 @@ func _actualizar_metricas_y_validacion() -> void:
 				mensajes.append("⚠ Batería baja para zona de sombra: considera añadir Batería Litio.")
 			if not tiene_patas:
 				mensajes.append("⚠ Sin Patas de Aterrizaje: descenso final en cara oculta será a < 2.5 m/s.")
+		if GameState.mision_actual == "sol":
+			if not tiene_radiador:
+				mensajes.append("⚠ Sin Radiador Térmico: será difícil enfriar la sonda tras escanear.")
+			if not tiene_espectrometro:
+				mensajes.append("⚠ Sin Espectrómetro: el escaneo lateral en perihelio será más lento.")
+			if piezas_fragiles > 0:
+				mensajes.append("⚠ Piezas frágiles expuestas (%d): evita Paneles Solares cerca del Sol." % piezas_fragiles)
 		_lbl_validacion.add_theme_color_override("font_color", Color(0.55, 0.96, 0.68) if mensajes.size() == 1 else Color(1.0, 0.82, 0.35))
 
 	_lbl_validacion.text = "\n".join(mensajes)

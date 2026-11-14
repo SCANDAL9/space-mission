@@ -21,6 +21,7 @@ const TIPO_A_CATEGORIA: Dictionary = {
 	"modulo_iss": "Módulos ISS",
 	"aterrizaje": "Ciencia/Defensa",
 	"escudo_termico": "Ciencia/Defensa",
+	"radiador": "Ciencia/Defensa",
 	"sensor": "Ciencia/Defensa",
 	"repetidor": "Ciencia/Defensa",
 	"antena": "Ciencia/Defensa",
@@ -143,6 +144,10 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 	var amort := float(datos.get("amortiguacion", 0.0))
 	if amort > 0.0:
 		partes.append("Soporta %.1f m/s" % amort)
+
+	var enf := float(datos.get("enfriamiento", 0.0))
+	if enf > 0.0:
+		partes.append("Disipa -%.0f°C/s" % enf)
 
 	return " | ".join(partes)
 
