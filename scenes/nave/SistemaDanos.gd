@@ -20,7 +20,7 @@ func vincular_nave(nave: RigidBody3D) -> void:
 func _obtener_limite_impacto() -> float:
 	if GameState.mision_actual == "iss":
 		return 0.5
-	if GameState.mision_actual == "luna":
+	if GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro":
 		var tiene_patas: bool = bool(GameState.luna_progreso.get("patas_equipadas", false))
 		var patas_ok: bool = bool(GameState.luna_progreso.get("patas_intactas", false))
 		return 5.0 if (tiene_patas and patas_ok) else 2.5
@@ -47,7 +47,7 @@ func evaluar_impacto(velocidad_impacto: float, contexto: String = "") -> Diction
 
 	if velocidad_impacto >= limite:
 		var exceso: float = velocidad_impacto - limite
-		if GameState.mision_actual == "luna":
+		if GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro":
 			if velocidad_impacto >= 8.5:
 				dano = 100.0
 			else:

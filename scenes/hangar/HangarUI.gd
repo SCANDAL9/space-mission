@@ -456,6 +456,8 @@ func _on_btn_quitar_pressed() -> void:
 func _on_btn_preset_iss_pressed() -> void:
 	if GameState.mision_actual == "luna":
 		GameState.cargar_preset_luna()
+	elif GameState.mision_actual == "lado_oscuro":
+		GameState.cargar_preset_lado_oscuro()
 	else:
 		GameState.cargar_preset_iss()
 
@@ -523,7 +525,12 @@ func _actualizar_encabezado_mision() -> void:
 		str(cfg.get("descripcion", ""))
 	]
 	if _btn_preset_iss != null:
-		_btn_preset_iss.text = "Cargar Preset Lunar (Recomendado)" if GameState.mision_actual == "luna" else "Cargar Preset ISS (Diseño Recomendado)"
+		if GameState.mision_actual == "luna":
+			_btn_preset_iss.text = "Cargar Preset Lunar (Recomendado)"
+		elif GameState.mision_actual == "lado_oscuro":
+			_btn_preset_iss.text = "Cargar Preset Lado Oscuro (Recomendado)"
+		else:
+			_btn_preset_iss.text = "Cargar Preset ISS (Diseño Recomendado)"
 
 
 func _actualizar_ranuras_ui() -> void:
@@ -595,7 +602,7 @@ func _actualizar_metricas_y_validacion() -> void:
 
 	var texto_rcs := "RCS Fino: SÍ" if tiene_rcs_fino else "RCS Fino: NO"
 	var twr_mision: float = float(resumen.get("twr_mision", 0.0))
-	if GameState.mision_actual == "luna":
+	if GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro":
 		_lbl_empuje.text = "Empuje: %.0f N  (TWR Lunar: %.2f)" % [empuje, twr_mision]
 		_lbl_empuje.add_theme_color_override("font_color", Color(1.0, 0.42, 0.35) if twr_mision < 1.05 else Color(0.55, 0.95, 0.75))
 	else:
@@ -616,6 +623,7 @@ func _actualizar_metricas_y_validacion() -> void:
 
 	var tiene_patas := bool(resumen.get("tiene_patas", false))
 	var patas_count := int(resumen.get("patas_count", 0))
+	var tiene_repetidor := bool(resumen.get("tiene_repetidor", false))
 	if GameState.mision_actual == "iss":
 		_lbl_modulos_iss.visible = true
 		var texto_modulos := "Módulos ISS: "
@@ -634,6 +642,12 @@ func _actualizar_metricas_y_validacion() -> void:
 		else:
 			_lbl_modulos_iss.text = "Patas de Aterrizaje: Ninguna (límite impacto baja a 2.5 m/s)"
 			_lbl_modulos_iss.add_theme_color_override("font_color", Color(1.0, 0.75, 0.25))
+	elif GameState.mision_actual == "lado_oscuro":
+		_lbl_modulos_iss.visible = true
+		var rep_txt := "Repetidor: SÍ" if tiene_repetidor else "Repetidor: NO (apagón en sombra)"
+		var pat_txt := "%d Patas" % patas_count if tiene_patas else "Sin Patas"
+		_lbl_modulos_iss.text = "%s  |  %s" % [rep_txt, pat_txt]
+		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if tiene_repetidor else Color(1.0, 0.75, 0.25))
 	else:
 		_lbl_modulos_iss.visible = false
 
@@ -655,8 +669,15 @@ func _actualizar_metricas_y_validacion() -> void:
 			mensajes.append("⚠ Sin módulo ISS equipado: equipa uno o carga el Preset ISS.")
 		if GameState.mision_actual == "luna" and not tiene_patas:
 			mensajes.append("⚠ Recomendado: instala Patas de Aterrizaje para resistir hasta 5.0 m/s.")
-		if GameState.mision_actual == "luna" and twr_mision < 1.05:
+		if (GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro") and twr_mision < 1.05:
 			mensajes.append("⚠ Empuje insuficiente (TWR %.2f): equipa Motor Químico o reduce masa." % twr_mision)
+		if GameState.mision_actual == "lado_oscuro":
+			if not tiene_repetidor:
+				mensajes.append("⚠ Sin Satélite Repetidor: perderás telemetría (0% señal) detrás de la Luna.")
+			if energia_max < 150.0:
+				mensajes.append("⚠ Batería baja para zona de sombra: considera añadir Batería Litio.")
+			if not tiene_patas:
+				mensajes.append("⚠ Sin Patas de Aterrizaje: descenso final en cara oculta será a < 2.5 m/s.")
 		_lbl_validacion.add_theme_color_override("font_color", Color(0.55, 0.96, 0.68) if mensajes.size() == 1 else Color(1.0, 0.82, 0.35))
 
 	_lbl_validacion.text = "\n".join(mensajes)

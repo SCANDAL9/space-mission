@@ -106,11 +106,12 @@ func _physics_process(delta: float) -> void:
 	if _nave == null:
 		return
 
-	# Recarga solar pasiva
+	# Recarga solar pasiva (atenuada en eclipse/sombra lunar)
 	var energia_actual: float = float(GameState.telemetria.get("energia", 0.0))
 	var energia_max: float = float(GameState.telemetria.get("energia_max", 100.0))
-	if _generacion_solar_por_seg > 0.0 and energia_actual < energia_max:
-		energia_actual = minf(energia_max, energia_actual + _generacion_solar_por_seg * delta)
+	var iluminacion: float = clampf(float(GameState.telemetria.get("iluminacion_solar", 1.0)), 0.0, 1.0)
+	if _generacion_solar_por_seg > 0.0 and iluminacion > 0.0 and energia_actual < energia_max:
+		energia_actual = minf(energia_max, energia_actual + _generacion_solar_por_seg * iluminacion * delta)
 		GameState.telemetria["energia"] = energia_actual
 
 	var comb_actual: float = float(GameState.telemetria.get("combustible", 0.0))
@@ -207,6 +208,11 @@ func _actualizar_linea_trayectoria() -> void:
 	if _trayectoria_mesh == null or _trayectoria_node == null or _nave == null:
 		return
 	_trayectoria_mesh.clear_surfaces()
+
+	if float(GameState.telemetria.get("senal_tierra", 100.0)) <= 5.0:
+		_trayectoria_node.visible = false
+		return
+	_trayectoria_node.visible = true
 
 	var vel := _nave.linear_velocity
 	vel.z = 0.0
