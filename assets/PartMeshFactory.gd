@@ -218,3 +218,34 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			root.add_child(fallback)
 
 	return root
+
+
+static func create_connectors(piezas: Array[Dictionary], spacing: float = 0.9) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ConectoresEstructura"
+
+	var ocupadas: Dictionary = {}
+	for item in piezas:
+		if item is Dictionary:
+			ocupadas[item.get("grid_pos", Vector2i.ZERO)] = true
+
+	var strut_mat := make_material(Color(0.36, 0.42, 0.52), 0.85, 0.35)
+	for pos in ocupadas.keys():
+		for dir in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var neighbor: Vector2i = pos + dir
+			if not ocupadas.has(neighbor):
+				continue
+			var strut := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.09
+			cyl.bottom_radius = 0.09
+			cyl.height = spacing * 0.75
+			strut.mesh = cyl
+			strut.material_override = strut_mat
+			var mid := (Vector2(pos) + Vector2(neighbor)) * 0.5 * spacing
+			strut.position = Vector3(mid.x, mid.y, 0.0)
+			if dir.x != 0:
+				strut.rotation_degrees.z = 90.0
+			root.add_child(strut)
+
+	return root

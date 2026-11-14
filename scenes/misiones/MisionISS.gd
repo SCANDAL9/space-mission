@@ -11,10 +11,10 @@ const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
 
 const MASA_BASE_ESTACION: float = 1200.0
-const RADIO_CAPTURA_PUERTO: float = 1.15
+const RADIO_CAPTURA_PUERTO: float = 1.45
 const COOLDOWN_ACOPLAMIENTO: float = 0.65
 const ALTITUD_ORBITAL_KM: float = 408.0
-const POSICION_INICIO_NAVE := Vector3(-9.0, 1.5, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-7.2, 1.4, 0.0)
 
 const FASES_CONFIG: Array[Dictionary] = [
 	{
@@ -64,6 +64,7 @@ var cooldown_dock_timer: float = 0.0
 var telemetria_sync_timer: float = 0.0
 var pulse_time: float = 0.0
 var velocidad_limite_dock: float = 0.5
+var _tip_aproximacion_mostrado: bool = false
 
 
 func _ready() -> void:
@@ -195,7 +196,7 @@ func _construir_estacion_iss() -> void:
 	var tube_mesh := CylinderMesh.new()
 	tube_mesh.top_radius = 0.44
 	tube_mesh.bottom_radius = 0.44
-	tube_mesh.height = 2.6
+	tube_mesh.height = 3.5
 	core_tube.mesh = tube_mesh
 	core_tube.rotation_degrees.z = 90.0
 	core_tube.material_override = PartMeshFactoryScript.make_material(Color(0.84, 0.87, 0.91), 0.65, 0.32)
@@ -206,7 +207,7 @@ func _construir_estacion_iss() -> void:
 	var hub_mesh := CylinderMesh.new()
 	hub_mesh.top_radius = 0.38
 	hub_mesh.bottom_radius = 0.38
-	hub_mesh.height = 1.9
+	hub_mesh.height = 2.8
 	vertical_hub.mesh = hub_mesh
 	vertical_hub.material_override = PartMeshFactoryScript.make_material(Color(0.76, 0.8, 0.86), 0.6, 0.35)
 	visual_root.add_child(vertical_hub)
@@ -269,14 +270,14 @@ func _crear_puerto_acoplamiento(idx: int, cfg: Dictionary) -> Dictionary:
 	root.name = "Puerto_%d_%s" % [idx, fase]
 	root.position = pos
 
-	# Docking collar attached to station side
+	# Docking collar attached cleanly to station side
 	var collar := MeshInstance3D.new()
 	var collar_mesh := CylinderMesh.new()
 	collar_mesh.top_radius = 0.34
 	collar_mesh.bottom_radius = 0.42
-	collar_mesh.height = 0.24
+	collar_mesh.height = 0.55
 	collar.mesh = collar_mesh
-	collar.position = -normal * 0.45
+	collar.position = -normal * 0.62
 	if absf(normal.x) > 0.5:
 		collar.rotation_degrees.z = -90.0 if normal.x > 0.0 else 90.0
 	collar.material_override = PartMeshFactoryScript.make_material(Color(0.6, 0.66, 0.74), 0.75, 0.3)
@@ -461,13 +462,23 @@ func _actualizar_animacion_puerto_activo() -> void:
 func _actualizar_telemetria_orbital(delta: float) -> void:
 	var rel_speed := _obtener_velocidad_jugador()
 	var dist := 0.0
+	var dir_2d := Vector2.RIGHT
 	if fase_actual_idx < FASES_CONFIG.size():
-		dist = jugador.global_position.distance_to(get_active_port_position())
+		var port_pos := get_active_port_position()
+		dist = jugador.global_position.distance_to(port_pos)
+		var delta_vec := Vector2(port_pos.x - jugador.global_position.x, port_pos.y - jugador.global_position.y)
+		if delta_vec.length() > 0.01:
+			dir_2d = delta_vec.normalized()
 
 	GameState.iss_progreso["fase_actual"] = fase_actual_idx
 	GameState.iss_progreso["distancia_puerto"] = dist
 	GameState.iss_progreso["velocidad_relativa"] = rel_speed
+	GameState.iss_progreso["puerto_direccion"] = dir_2d
 	GameState.telemetria["altitud"] = ALTITUD_ORBITAL_KM + (jugador.global_position.y * 0.1)
+
+	if not _tip_aproximacion_mostrado and dist < 3.6 and not bool(GameState.iss_progreso.get("modo_fino_activo", false)) and rel_speed >= velocidad_limite_dock:
+		_tip_aproximacion_mostrado = true
+		GameState.emitir_alerta("Cerca del puerto: activa RCS Fino [Shift] y frena con [Espacio] a < %.2f m/s." % velocidad_limite_dock, "warning")
 
 	telemetria_sync_timer += delta
 	if telemetria_sync_timer >= 0.1:
@@ -559,11 +570,12 @@ func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
 	var pieza_id: String = str(cfg["pieza_id"])
 	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
 
-	# 1. Visually attach 3D ISS module onto the station port
+	# 1. Visually attach 3D ISS module flush onto the station port
 	var module_mount: Node3D = puerto["module_mount"]
 	var module_visual := PartMeshFactoryScript.create_part_visual(pieza_id)
 	module_visual.scale = Vector3.ONE * 1.35
 	module_visual.rotation_degrees = cfg["rotacion_modulo_deg"]
+	module_visual.position = -Vector3(cfg["normal_salida"]) * 0.18
 	module_mount.add_child(module_visual)
 
 	# 2. Update station mass, center of mass, and apply spin/tilt impulse

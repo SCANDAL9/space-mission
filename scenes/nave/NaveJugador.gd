@@ -7,7 +7,7 @@ extends RigidBody3D
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 
 const GRID_SPACING: float = 0.9
-const CAM_SIDE_OFFSET := Vector3(0.0, 1.1, 13.5)
+const CAM_SIDE_OFFSET := Vector3(0.0, 0.8, 17.5)
 const CAM_ORBIT_DISTANCE: float = 8.5
 
 @onready var piezas_visuales: Node3D = $PiezasVisuales
@@ -88,6 +88,9 @@ func _construir_nave_desde_gamestate() -> void:
 		col.shape = box
 		col.position = local_pos
 		add_child(col)
+
+	var conectores := PartMeshFactoryScript.create_connectors(GameState.piezas_instaladas, GRID_SPACING)
+	piezas_visuales.add_child(conectores)
 
 
 func _configurar_pluma_visual() -> void:

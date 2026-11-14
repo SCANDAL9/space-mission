@@ -41,7 +41,9 @@ var _btn_quitar: Button
 var _btn_preset_iss: Button
 
 var _lbl_costo: Label
+var _bar_costo: ProgressBar
 var _lbl_masa: Label
+var _bar_masa: ProgressBar
 var _lbl_energia_bal: Label
 var _lbl_combustible: Label
 var _lbl_bateria: Label
@@ -103,26 +105,31 @@ func _construir_interfaz() -> void:
 
 	var mision_vbox := VBoxContainer.new()
 	mision_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mision_vbox.clip_contents = true
 	top_hbox.add_child(mision_vbox)
 
 	_lbl_mision_titulo = Label.new()
-	_lbl_mision_titulo.add_theme_font_size_override("font_size", 19)
+	_lbl_mision_titulo.add_theme_font_size_override("font_size", 17)
 	_lbl_mision_titulo.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
+	_lbl_mision_titulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	mision_vbox.add_child(_lbl_mision_titulo)
 
 	_lbl_mision_limites = Label.new()
-	_lbl_mision_limites.add_theme_font_size_override("font_size", 13)
+	_lbl_mision_limites.add_theme_font_size_override("font_size", 12)
 	_lbl_mision_limites.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
+	_lbl_mision_limites.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mision_vbox.add_child(_lbl_mision_limites)
 
 	_btn_camara = Button.new()
 	_btn_camara.text = "[C] Vista Ingeniería"
+	_btn_camara.custom_minimum_size = Vector2(148, 34)
 	_btn_camara.focus_mode = Control.FOCUS_NONE
 	_btn_camara.pressed.connect(_on_btn_camara_pressed)
 	top_hbox.add_child(_btn_camara)
 
 	_btn_volver = Button.new()
-	_btn_volver.text = "Volver al Selector"
+	_btn_volver.text = "← Selector"
+	_btn_volver.custom_minimum_size = Vector2(105, 34)
 	_btn_volver.focus_mode = Control.FOCUS_NONE
 	_btn_volver.pressed.connect(_on_btn_volver_pressed)
 	top_hbox.add_child(_btn_volver)
@@ -144,7 +151,7 @@ func _construir_interfaz() -> void:
 
 	# Panel Izquierdo: Ranuras + Catálogo
 	var left_panel := _crear_panel_oscuro()
-	left_panel.custom_minimum_size = Vector2(375, 0)
+	left_panel.custom_minimum_size = Vector2(288, 0)
 	left_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_hbox.add_child(left_panel)
 	_construir_panel_izquierdo(left_panel)
@@ -161,14 +168,14 @@ func _construir_interfaz() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_box.add_child(spacer)
 
-	var hint_panel := _crear_panel_oscuro(Color(0.06, 0.08, 0.13, 0.72))
+	var hint_panel := _crear_panel_oscuro(Color(0.06, 0.08, 0.13, 0.78))
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_box.add_child(hint_panel)
 
 	var lbl_hint := Label.new()
-	lbl_hint.text = "Tecla C: Cámara Ingeniería / Orbital | Orbital: Arrastra mouse, Rueda zoom, Q/E o Flechas"
+	lbl_hint.text = "[C] Cámara Orbital  |  Arrastra mouse / Rueda zoom"
 	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_hint.add_theme_font_size_override("font_size", 12)
+	lbl_hint.add_theme_font_size_override("font_size", 11)
 	lbl_hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
 	lbl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -176,7 +183,7 @@ func _construir_interfaz() -> void:
 
 	# Panel Derecho: Trade-offs y Validación
 	var right_panel := _crear_panel_oscuro()
-	right_panel.custom_minimum_size = Vector2(345, 0)
+	right_panel.custom_minimum_size = Vector2(268, 0)
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_hbox.add_child(right_panel)
 	_construir_panel_derecho(right_panel)
@@ -208,10 +215,10 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 	for slot_def in SLOTS_GRID_ORDEN:
 		var pos: Vector2i = slot_def["pos"]
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(108, 42)
+		btn.custom_minimum_size = Vector2(78, 38)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_font_size_override("font_size", 10)
 		btn.clip_text = true
 		btn.pressed.connect(_seleccionar_slot.bind(pos))
 		grid_slots.add_child(btn)
@@ -302,7 +309,9 @@ func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 	vbox.add_child(lbl_titulo)
 
 	_lbl_costo = _crear_label_metrica(vbox)
+	_bar_costo = _crear_barra_metrica(vbox)
 	_lbl_masa = _crear_label_metrica(vbox)
+	_bar_masa = _crear_barra_metrica(vbox)
 	_lbl_energia_bal = _crear_label_metrica(vbox)
 	_lbl_bateria = _crear_label_metrica(vbox)
 	_lbl_combustible = _crear_label_metrica(vbox)
@@ -340,10 +349,19 @@ func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 
 func _crear_label_metrica(padre: VBoxContainer) -> Label:
 	var lbl := Label.new()
-	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	padre.add_child(lbl)
 	return lbl
+
+
+func _crear_barra_metrica(padre: VBoxContainer) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 10)
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	padre.add_child(bar)
+	return bar
 
 
 func _crear_panel_oscuro(color_fondo: Color = Color(0.07, 0.095, 0.145, 0.88)) -> PanelContainer:
@@ -550,9 +568,17 @@ func _actualizar_metricas_y_validacion() -> void:
 
 	_lbl_costo.text = "Costo: $%d / $%d" % [costo, GameState.presupuesto_max]
 	_lbl_costo.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35) if costo > GameState.presupuesto_max else Color(0.85, 0.95, 0.88))
+	if _bar_costo != null:
+		_bar_costo.max_value = maxf(1.0, float(GameState.presupuesto_max))
+		_bar_costo.value = clampf(float(costo), 0.0, _bar_costo.max_value)
+		_bar_costo.modulate = Color(1.0, 0.4, 0.4) if costo > GameState.presupuesto_max else Color(0.35, 0.88, 0.68)
 
 	_lbl_masa.text = "Masa Total: %.0f kg / %.0f kg" % [masa, GameState.masa_maxima]
 	_lbl_masa.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35) if masa > GameState.masa_maxima else Color(0.85, 0.95, 0.88))
+	if _bar_masa != null:
+		_bar_masa.max_value = maxf(1.0, GameState.masa_maxima)
+		_bar_masa.value = clampf(masa, 0.0, _bar_masa.max_value)
+		_bar_masa.modulate = Color(1.0, 0.4, 0.4) if masa > GameState.masa_maxima else Color(0.35, 0.78, 0.98)
 
 	var signo_e := "+" if balance_e > 0.0 else ""
 	_lbl_energia_bal.text = "Balance Energético: %s%.1f /s" % [signo_e, balance_e]

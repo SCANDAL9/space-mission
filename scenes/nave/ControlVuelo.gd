@@ -7,8 +7,8 @@ const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 
 const TRAJECTORY_POINTS: int = 18
 const TRAJECTORY_STEP_SEC: float = 0.22
-const FINE_THRUST_FACTOR: float = 0.28
-const FINE_ROT_FACTOR: float = 0.38
+const FINE_THRUST_FACTOR: float = 0.24
+const FINE_ROT_FACTOR: float = 0.42
 
 var _nave: RigidBody3D = null
 var _empuje_principal: float = 300.0
@@ -59,14 +59,15 @@ func _leer_capacidades_de_gamestate() -> void:
 				_tiene_rcs_fino = true
 				empuje_fino_acum += float(datos.get("empuje_fino", 90.0))
 
-	_empuje_principal = maxf(240.0, empuje_motores * 2.2)
-	_empuje_rcs = maxf(180.0, empuje_fino_acum * 2.8 if _tiene_rcs_fino else empuje_motores * 0.55)
+	var masa_ref: float = _nave.mass if _nave != null else 1200.0
+	_empuje_principal = maxf(masa_ref * 2.8, empuje_motores * 2.5)
+	_empuje_rcs = maxf(masa_ref * 2.2, empuje_fino_acum * 4.5 if _tiene_rcs_fino else empuje_motores * 1.1)
 	_consumo_comb_por_seg = maxf(0.8, consumo_comb * 0.35)
 	_generacion_solar_por_seg = energia_neta
 	_com_offset = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)
 
-	# Activar modo fino automáticamente en ISS si tiene RCS fino
-	modo_fino_activo = (GameState.mision_actual == "iss" and _tiene_rcs_fino)
+	# Iniciar en modo crucero ágil; el jugador activa RCS Fino [Shift] al aproximarse al puerto
+	modo_fino_activo = false
 	GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 
 

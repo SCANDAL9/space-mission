@@ -37,10 +37,10 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	var card := PanelContainer.new()
 	card.name = "Card_%s" % id_mision
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL if not habilitada else Control.SIZE_SHRINK_BEGIN
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.14, 0.24, 0.96) if habilitada else Color(0.06, 0.09, 0.15, 0.85)
+	style.bg_color = Color(0.08, 0.14, 0.24, 0.96) if habilitada else Color(0.06, 0.09, 0.15, 0.9)
 	style.border_color = Color(0.24, 0.86, 0.72, 1.0) if habilitada else Color(0.2, 0.27, 0.38, 0.8)
 	style.set_border_width_all(2 if habilitada else 1)
 	style.set_corner_radius_all(8)
@@ -54,7 +54,7 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
 
 	var top := HBoxContainer.new()

@@ -9,7 +9,7 @@ signal camara_cambiada(es_orbital: bool)
 const PartMeshFactoryScript = preload("res://assets/PartMeshFactory.gd")
 
 const GRID_SPACING: float = 0.9
-const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, 0.05, 5.2)
+const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, 0.05, 6.2)
 const CAM_TARGET: Vector3 = Vector3(0.0, -0.05, 0.0)
 
 const SLOTS_DEFINICION: Array[Dictionary] = [
@@ -139,6 +139,9 @@ func actualizar_vista_nave() -> void:
 		var visual: Node3D = PartMeshFactoryScript.create_part_visual(id_pieza)
 		visual.position = Vector3(grid_pos.x * GRID_SPACING, grid_pos.y * GRID_SPACING, 0.0)
 		ship_preview.add_child(visual)
+
+	var conectores := PartMeshFactoryScript.create_connectors(GameState.piezas_instaladas, GRID_SPACING)
+	ship_preview.add_child(conectores)
 
 	_actualizar_marcador_com()
 	_actualizar_estilos_ranuras()

@@ -66,11 +66,40 @@ func _cargar_reporte() -> void:
 		_log_vbox.add_child(empty_lbl)
 	else:
 		for entry in log_items:
+			var texto := str(entry)
+			var row_panel := PanelContainer.new()
+			var row_style := StyleBoxFlat.new()
+			row_style.set_corner_radius_all(6)
+			row_style.set_border_width_all(1)
+			row_style.set_content_margin_all(10)
+
+			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto)
+			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto)
+
+			var prefijo := "✓ "
+			var color_txt := Color(0.84, 0.96, 0.88)
+			if es_alerta:
+				prefijo = "✕ "
+				color_txt = Color(1.0, 0.72, 0.72)
+				row_style.bg_color = Color(0.22, 0.07, 0.09, 0.78)
+				row_style.border_color = Color(0.95, 0.35, 0.35, 0.7)
+			elif es_aviso:
+				prefijo = "⚠ "
+				color_txt = Color(1.0, 0.88, 0.62)
+				row_style.bg_color = Color(0.2, 0.15, 0.05, 0.78)
+				row_style.border_color = Color(0.95, 0.72, 0.25, 0.7)
+			else:
+				row_style.bg_color = Color(0.06, 0.14, 0.18, 0.78)
+				row_style.border_color = Color(0.25, 0.72, 0.62, 0.65)
+
+			row_panel.add_theme_stylebox_override("panel", row_style)
 			var item_lbl := Label.new()
-			item_lbl.text = "• %s" % str(entry)
+			item_lbl.text = prefijo + texto
 			item_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			item_lbl.add_theme_color_override("font_color", Color(0.88, 0.93, 0.98))
-			_log_vbox.add_child(item_lbl)
+			item_lbl.add_theme_font_size_override("font_size", 14)
+			item_lbl.add_theme_color_override("font_color", color_txt)
+			row_panel.add_child(item_lbl)
+			_log_vbox.add_child(row_panel)
 
 
 func _on_reintentar() -> void:

@@ -1,6 +1,38 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/HUD.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud_panel"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.045, 0.065, 0.11, 0.86)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.48, 0.7, 0.85)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hint"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 14.0
+content_margin_bottom = 6.0
+bg_color = Color(0.035, 0.05, 0.09, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.42, 0.62, 0.75)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [node name="HUD" type="CanvasLayer"]
 layer = 10
@@ -19,81 +51,109 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 110.0
+offset_bottom = 112.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
 
 [node name="TopBar" type="HBoxContainer" parent="Root/TopMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="PanelTelemetria" type="PanelContainer" parent="Root/TopMargin/TopBar"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud_panel")
 
-[node name="TelMargin" type="MarginContainer" parent="Root/TopMargin/TopBar/PanelTelemetria"]
+[node name="TelGrid" type="GridContainer" parent="Root/TopMargin/TopBar/PanelTelemetria"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_bottom = 8
-
-[node name="TelGrid" type="GridContainer" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/h_separation = 20
+theme_override_constants/h_separation = 16
 theme_override_constants/v_separation = 4
 columns = 4
 
-[node name="LblVelocidad" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="LblVelocidad" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 text = "VEL: 0.00 m/s"
 
-[node name="LblDistancia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="LblDistancia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "DIST PUERTO: 0.0 m"
+theme_override_font_sizes/font_size = 13
+text = "PUERTO: → 0.0 m"
 
-[node name="LblCombustible" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="BoxComb" type="VBoxContainer" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="LblCombustible" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxComb"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "COMB: 100 / 100"
 
-[node name="LblEnergia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="BarComb" type="ProgressBar" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxComb"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(105, 7)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+
+[node name="BoxEnergia" type="VBoxContainer" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="LblEnergia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxEnergia"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "ENERGÍA: 100 / 100"
 
-[node name="LblFaseISS" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="BarEnergia" type="ProgressBar" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxEnergia"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(105, 7)
+layout_mode = 2
+mouse_filter = 2
+show_percentage = false
+
+[node name="LblFaseISS" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 text = "FASE ISS: 1/3 (Energía)"
 
-[node name="LblEstacionCoM" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="LblEstacionCoM" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 text = "ISS CoM: (0.00, 0.00)"
 
-[node name="LblTempSenal" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="LblTempSenal" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "TEMP: 20°C | SEÑAL: 100%"
 
-[node name="LblCienciaCasco" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelMargin/TelGrid"]
+[node name="LblCienciaCasco" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "CIENCIA: 0 | CASCO: 100%"
 
 [node name="PanelAcciones" type="PanelContainer" parent="Root/TopMargin/TopBar"]
 layout_mode = 2
 mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud_panel")
 
 [node name="AccVBox" type="VBoxContainer" parent="Root/TopMargin/TopBar/PanelAcciones"]
 layout_mode = 2
@@ -103,6 +163,7 @@ theme_override_constants/separation = 6
 [node name="LblModoFino" type="Label" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 text = "RCS FINO [Shift]: OFF"
 
@@ -119,10 +180,10 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -310.0
-offset_top = 112.0
-offset_right = 310.0
-offset_bottom = 156.0
+offset_left = -320.0
+offset_top = 104.0
+offset_right = 320.0
+offset_bottom = 148.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -133,16 +194,26 @@ horizontal_alignment = 1
 vertical_alignment = 1
 text = "Alerta"
 
-[node name="ControlesHint" type="Label" parent="Root"]
+[node name="BottomHintContainer" type="CenterContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -34.0
+offset_top = -44.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_colors/font_color = Color(0.75, 0.85, 0.96, 0.9)
-theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+
+[node name="HintPanel" type="PanelContainer" parent="Root/BottomHintContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hint")
+
+[node name="ControlesHint" type="Label" parent="Root/BottomHintContainer/HintPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.93, 1, 1)
+theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
-text = "WASD: Empuje y RCS  |  Q/E: Rotar  |  Shift: Modo RCS Fino (< 0.5 m/s)  |  Espacio: Freno RCS  |  C: Cámara Orbital"
+text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino (< 0.5 m/s)  |  Espacio: Freno  |  C: Cámara"

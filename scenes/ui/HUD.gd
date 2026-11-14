@@ -4,11 +4,14 @@ extends CanvasLayer
 ## and listening to GameState.alerta_mision and GameState.stats_actualizados.
 
 const FASES_NOMBRES := ["Energía", "Habitación", "Laboratorio", "Completada"]
+const FLECHAS_DIR := ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
 
 @onready var _lbl_velocidad: Label = %LblVelocidad
 @onready var _lbl_distancia: Label = %LblDistancia
 @onready var _lbl_combustible: Label = %LblCombustible
+@onready var _bar_comb: ProgressBar = %BarComb
 @onready var _lbl_energia: Label = %LblEnergia
+@onready var _bar_energia: ProgressBar = %BarEnergia
 @onready var _lbl_fase_iss: Label = %LblFaseISS
 @onready var _lbl_estacion_com: Label = %LblEstacionCoM
 @onready var _lbl_temp_senal: Label = %LblTempSenal
@@ -42,7 +45,7 @@ func _refrescar_telemetria() -> void:
 
 	var vel_vec: Vector2 = tel.get("velocidad", Vector2.ZERO)
 	var rapidez: float = vel_vec.length()
-	_lbl_velocidad.text = "VEL: %.2f m/s" % rapidez
+	_lbl_velocidad.text = "VEL: %.2f m/s (< 0.50)" % rapidez
 
 	if GameState.mision_actual == "iss":
 		if rapidez < 0.5:
@@ -55,17 +58,26 @@ func _refrescar_telemetria() -> void:
 		_lbl_velocidad.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 
 	var dist: float = float(iss.get("distancia_puerto", 0.0))
-	_lbl_distancia.text = "PUERTO: %.2f m" % dist
+	var dir: Vector2 = iss.get("puerto_direccion", Vector2.RIGHT)
+	var flecha := _flecha_para_vector(dir)
+	_lbl_distancia.text = "PUERTO %s %.2f m" % [flecha, dist]
+	_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist < 2.2 else Color(0.86, 0.94, 1.0))
 
 	var comb: float = float(tel.get("combustible", 0.0))
-	var comb_max: float = float(tel.get("combustible_max", 0.0))
+	var comb_max: float = maxf(1.0, float(tel.get("combustible_max", 100.0)))
 	_lbl_combustible.text = "COMB: %.0f / %.0f" % [comb, comb_max]
 	_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if comb <= 10.0 else Color(0.92, 0.96, 1.0))
+	_bar_comb.max_value = comb_max
+	_bar_comb.value = clampf(comb, 0.0, comb_max)
+	_bar_comb.modulate = Color(1.0, 0.4, 0.35) if comb <= 15.0 else Color(0.95, 0.68, 0.25)
 
 	var eng: float = float(tel.get("energia", 0.0))
-	var eng_max: float = float(tel.get("energia_max", 0.0))
+	var eng_max: float = maxf(1.0, float(tel.get("energia_max", 100.0)))
 	_lbl_energia.text = "ENERGÍA: %.0f / %.0f" % [eng, eng_max]
 	_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.92, 0.96, 1.0))
+	_bar_energia.max_value = eng_max
+	_bar_energia.value = clampf(eng, 0.0, eng_max)
+	_bar_energia.modulate = Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.32, 0.88, 1.0)
 
 	var fase_idx: int = clampi(int(iss.get("fase_actual", 0)), 0, FASES_NOMBRES.size() - 1)
 	var fase_mostrar := mini(fase_idx + 1, 3)
@@ -82,10 +94,19 @@ func _refrescar_telemetria() -> void:
 	var integridad := _obtener_integridad_jugador()
 	var ciencia: int = int(tel.get("ciencia_obtenida", 0))
 	_lbl_ciencia_casco.text = "CIENCIA: %d | CASCO: %.0f%%" % [ciencia, integridad]
+	_lbl_ciencia_casco.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if integridad < 50.0 else Color(0.9, 0.96, 1.0))
 
 	var modo_fino: bool = bool(iss.get("modo_fino_activo", false))
 	_lbl_modo_fino.text = "RCS FINO [Shift]: %s" % ("ON" if modo_fino else "OFF")
 	_lbl_modo_fino.add_theme_color_override("font_color", Color(0.32, 0.95, 0.72) if modo_fino else Color(0.76, 0.82, 0.9))
+
+
+func _flecha_para_vector(v: Vector2) -> String:
+	if v.length_squared() < 0.0001:
+		return "•"
+	var ang := atan2(v.y, v.x)
+	var idx := posmod(int(round(ang / (TAU / 8.0))), 8)
+	return FLECHAS_DIR[idx]
 
 
 func _obtener_integridad_jugador() -> float:
@@ -100,6 +121,7 @@ func _on_alerta_mision(mensaje: String, tipo: String) -> void:
 	var style := StyleBoxFlat.new()
 	style.set_corner_radius_all(6)
 	style.set_border_width_all(2)
+	style.set_content_margin_all(8)
 
 	match tipo:
 		"danger":

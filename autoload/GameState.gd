@@ -247,7 +247,8 @@ var iss_progreso: Dictionary = {
 	"estacion_centro_masa": Vector2.ZERO,
 	"modo_fino_activo": false,
 	"distancia_puerto": 0.0,
-	"velocidad_relativa": 0.0
+	"velocidad_relativa": 0.0,
+	"puerto_direccion": Vector2.RIGHT
 }
 
 
@@ -276,7 +277,8 @@ func cargar_preset_iss() -> void:
 		{"id_pieza": "modulo_iss_energia", "grid_pos": Vector2i(0, 1)},
 		{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1)},
 		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0)},
-		{"id_pieza": "panel_solar", "grid_pos": Vector2i(1, 0)}
+		{"id_pieza": "modulo_iss_habitacion", "grid_pos": Vector2i(1, 0)},
+		{"id_pieza": "panel_solar", "grid_pos": Vector2i(1, 1)}
 	])
 
 
@@ -396,7 +398,8 @@ func preparar_vuelo() -> Dictionary:
 		"estacion_centro_masa": Vector2.ZERO,
 		"modo_fino_activo": false,
 		"distancia_puerto": 0.0,
-		"velocidad_relativa": 0.0
+		"velocidad_relativa": 0.0,
+		"puerto_direccion": Vector2.RIGHT
 	}
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
