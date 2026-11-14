@@ -478,7 +478,10 @@ func _actualizar_telemetria_orbital(delta: float) -> void:
 
 	if not _tip_aproximacion_mostrado and dist < 3.6 and not bool(GameState.iss_progreso.get("modo_fino_activo", false)) and rel_speed >= velocidad_limite_dock:
 		_tip_aproximacion_mostrado = true
-		GameState.emitir_alerta("Cerca del puerto: activa RCS Fino [Shift] y frena con [Espacio] a < %.2f m/s." % velocidad_limite_dock, "warning")
+		var hay_mando := not Input.get_connected_joypads().is_empty()
+		var tecla_fino := "Shift / □" if hay_mando else "Shift"
+		var tecla_freno := "Espacio / ✕" if hay_mando else "Espacio"
+		GameState.emitir_alerta("Cerca del puerto: activa RCS Fino [%s] y frena con [%s] a < %.2f m/s." % [tecla_fino, tecla_freno, velocidad_limite_dock], "warning")
 
 	telemetria_sync_timer += delta
 	if telemetria_sync_timer >= 0.1:
