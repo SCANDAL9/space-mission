@@ -1,0 +1,736 @@
+extends Node3D
+
+## Mission 5: Ensamblaje ISS (Estación en Órbita - 0G).
+## Manages zero-gravity orbital assembly across 3 sequential phases:
+## energia -> habitacion -> laboratorio, validating < 0.5 m/s docking
+## and updating station mass, center of mass, and rotational inertia.
+
+const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+
+const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
+const SCENE_HUD := "res://scenes/ui/HUD.tscn"
+
+const MASA_BASE_ESTACION: float = 1200.0
+const RADIO_CAPTURA_PUERTO: float = 1.15
+const COOLDOWN_ACOPLAMIENTO: float = 0.65
+const ALTITUD_ORBITAL_KM: float = 408.0
+const POSICION_INICIO_NAVE := Vector3(-9.0, 1.5, 0.0)
+
+const FASES_CONFIG: Array[Dictionary] = [
+	{
+		"fase": "energia",
+		"titulo": "Módulo de Energía",
+		"pieza_id": "modulo_iss_energia",
+		"puerto_pos": Vector3(0.0, 2.2, 0.0),
+		"normal_salida": Vector3(0.0, 1.0, 0.0),
+		"rotacion_modulo_deg": Vector3(0.0, 0.0, 0.0),
+		"impulso_torque_base": 18.0
+	},
+	{
+		"fase": "habitacion",
+		"titulo": "Módulo de Habitación",
+		"pieza_id": "modulo_iss_habitacion",
+		"puerto_pos": Vector3(-2.6, 0.0, 0.0),
+		"normal_salida": Vector3(-1.0, 0.0, 0.0),
+		"rotacion_modulo_deg": Vector3(0.0, 0.0, 90.0),
+		"impulso_torque_base": -26.0
+	},
+	{
+		"fase": "laboratorio",
+		"titulo": "Módulo de Laboratorio",
+		"pieza_id": "modulo_iss_laboratorio",
+		"puerto_pos": Vector3(2.6, 0.0, 0.0),
+		"normal_salida": Vector3(1.0, 0.0, 0.0),
+		"rotacion_modulo_deg": Vector3(0.0, 0.0, -90.0),
+		"impulso_torque_base": 32.0
+	}
+]
+
+@onready var tierra_nubes: MeshInstance3D = $TierraOrbita/NubesTierra
+@onready var fallback_camera: Camera3D = $FallbackCamera
+
+var estacion_body: RigidBody3D = null
+var com_marker: MeshInstance3D = null
+var jugador: Node3D = null
+var hud_instance: Node = null
+
+var fase_actual_idx: int = 0
+var fases_completadas: Array[String] = []
+var modulos_acoplados_info: Array[Dictionary] = []
+var puertos_nodos: Array[Dictionary] = []
+
+var mision_terminada: bool = false
+var cooldown_dock_timer: float = 0.0
+var telemetria_sync_timer: float = 0.0
+var pulse_time: float = 0.0
+var velocidad_limite_dock: float = 0.5
+
+
+func _ready() -> void:
+	_inicializar_gamestate()
+	_crear_campo_estrellas()
+	_construir_estacion_iss()
+	_instanciar_jugador()
+	_instanciar_hud()
+	_configurar_camara_respaldo()
+	_actualizar_estado_puertos()
+
+	if not GameState.mision_finalizada.is_connected(_on_mision_finalizada):
+		GameState.mision_finalizada.connect(_on_mision_finalizada)
+
+	GameState.emitir_alerta(
+		"Órbita ISS (0G): Alinea con el puerto iluminado y acopla a < %.2f m/s." % velocidad_limite_dock,
+		"info"
+	)
+
+
+func _inicializar_gamestate() -> void:
+	if GameState.mision_actual != "iss":
+		GameState.configurar_mision("iss")
+
+	if GameState.piezas_instaladas.is_empty():
+		GameState.cargar_preset_iss()
+		GameState.preparar_vuelo()
+	elif GameState.telemetria.get("decisiones_log", []).is_empty():
+		GameState.preparar_vuelo()
+
+	var cfg: Dictionary = GameState.obtener_config_mision_actual()
+	velocidad_limite_dock = float(cfg.get("velocidad_acoplamiento_max", 0.5))
+
+	fase_actual_idx = 0
+	fases_completadas.clear()
+	modulos_acoplados_info.clear()
+
+	GameState.iss_progreso["fase_actual"] = 0
+	GameState.iss_progreso["fases_completadas"] = []
+	GameState.iss_progreso["estacion_masa"] = MASA_BASE_ESTACION
+	GameState.iss_progreso["estacion_centro_masa"] = Vector2.ZERO
+	GameState.iss_progreso["distancia_puerto"] = 0.0
+	GameState.iss_progreso["velocidad_relativa"] = 0.0
+	GameState.telemetria["altitud"] = ALTITUD_ORBITAL_KM
+	GameState.stats_actualizados.emit()
+
+
+func _crear_campo_estrellas() -> void:
+	var starfield := MultiMeshInstance3D.new()
+	starfield.name = "CampoEstrellas"
+
+	var star_mesh := SphereMesh.new()
+	star_mesh.radius = 0.055
+	star_mesh.height = 0.11
+	star_mesh.radial_segments = 6
+	star_mesh.rings = 4
+
+	var star_mat := PartMeshFactoryScript.make_material(
+		Color(0.92, 0.95, 1.0),
+		0.0,
+		1.0,
+		Color(0.85, 0.92, 1.0),
+		1.6
+	)
+	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_mesh.material = star_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = star_mesh
+	mm.instance_count = 160
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4082026
+
+	for i in range(mm.instance_count):
+		var pos := Vector3(
+			rng.randf_range(-46.0, 46.0),
+			rng.randf_range(-28.0, 28.0),
+			rng.randf_range(-44.0, -23.0)
+		)
+		var scale_factor := rng.randf_range(0.45, 1.5)
+		var xform := Transform3D(Basis().scaled(Vector3.ONE * scale_factor), pos)
+		mm.set_instance_transform(i, xform)
+
+		var tint := rng.randf()
+		if tint < 0.25:
+			mm.set_instance_color(i, Color(0.7, 0.85, 1.0))
+		elif tint < 0.45:
+			mm.set_instance_color(i, Color(1.0, 0.92, 0.78))
+		else:
+			mm.set_instance_color(i, Color(0.95, 0.97, 1.0))
+
+	starfield.multimesh = mm
+	add_child(starfield)
+
+
+func _construir_estacion_iss() -> void:
+	estacion_body = RigidBody3D.new()
+	estacion_body.name = "EstacionISS"
+	estacion_body.position = Vector3.ZERO
+	estacion_body.mass = MASA_BASE_ESTACION
+	estacion_body.gravity_scale = 0.0
+	estacion_body.linear_damp = 2.8
+	estacion_body.angular_damp = 0.28
+	estacion_body.axis_lock_linear_z = true
+	estacion_body.axis_lock_angular_x = true
+	estacion_body.axis_lock_angular_y = true
+	estacion_body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	estacion_body.center_of_mass = Vector3.ZERO
+	estacion_body.add_to_group("estacion_iss")
+	add_child(estacion_body)
+
+	# Central hull collision (kept inside docking port offsets so ports remain reachable)
+	var hull_col := CollisionShape3D.new()
+	hull_col.name = "ColisionNucleoISS"
+	var hull_box := BoxShape3D.new()
+	hull_box.size = Vector3(2.1, 1.7, 1.1)
+	hull_col.shape = hull_box
+	estacion_body.add_child(hull_col)
+
+	var visual_root := Node3D.new()
+	visual_root.name = "VisualNucleoISS"
+	estacion_body.add_child(visual_root)
+
+	# Main horizontal pressurized core
+	var core_tube := MeshInstance3D.new()
+	var tube_mesh := CylinderMesh.new()
+	tube_mesh.top_radius = 0.44
+	tube_mesh.bottom_radius = 0.44
+	tube_mesh.height = 2.6
+	core_tube.mesh = tube_mesh
+	core_tube.rotation_degrees.z = 90.0
+	core_tube.material_override = PartMeshFactoryScript.make_material(Color(0.84, 0.87, 0.91), 0.65, 0.32)
+	visual_root.add_child(core_tube)
+
+	# Vertical docking hub
+	var vertical_hub := MeshInstance3D.new()
+	var hub_mesh := CylinderMesh.new()
+	hub_mesh.top_radius = 0.38
+	hub_mesh.bottom_radius = 0.38
+	hub_mesh.height = 1.9
+	vertical_hub.mesh = hub_mesh
+	vertical_hub.material_override = PartMeshFactoryScript.make_material(Color(0.76, 0.8, 0.86), 0.6, 0.35)
+	visual_root.add_child(vertical_hub)
+
+	# Gold/copper truss ring & cupola detail
+	var truss_ring := MeshInstance3D.new()
+	var truss_box := BoxMesh.new()
+	truss_box.size = Vector3(1.15, 0.95, 0.95)
+	truss_ring.mesh = truss_box
+	truss_ring.material_override = PartMeshFactoryScript.make_material(Color(0.78, 0.64, 0.25), 0.72, 0.34)
+	visual_root.add_child(truss_ring)
+
+	var cupola := MeshInstance3D.new()
+	var cupola_mesh := SphereMesh.new()
+	cupola_mesh.radius = 0.28
+	cupola_mesh.height = 0.36
+	cupola.mesh = cupola_mesh
+	cupola.position = Vector3(0.0, -0.52, 0.36)
+	cupola.material_override = PartMeshFactoryScript.make_material(
+		Color(0.28, 0.72, 0.95),
+		0.25,
+		0.15,
+		Color(0.18, 0.65, 0.95),
+		0.85
+	)
+	visual_root.add_child(cupola)
+
+	# Visual Center-of-Mass marker on station
+	com_marker = MeshInstance3D.new()
+	com_marker.name = "CentroMasaMarker"
+	var marker_mesh := SphereMesh.new()
+	marker_mesh.radius = 0.12
+	marker_mesh.height = 0.24
+	com_marker.mesh = marker_mesh
+	com_marker.position = Vector3(0.0, 0.0, 0.58)
+	com_marker.material_override = PartMeshFactoryScript.make_material(
+		Color(1.0, 0.75, 0.2),
+		0.2,
+		0.2,
+		Color(1.0, 0.65, 0.15),
+		1.4
+	)
+	estacion_body.add_child(com_marker)
+
+	# Create the 3 sequential docking ports
+	puertos_nodos.clear()
+	for idx in range(FASES_CONFIG.size()):
+		var cfg: Dictionary = FASES_CONFIG[idx]
+		var puerto := _crear_puerto_acoplamiento(idx, cfg)
+		estacion_body.add_child(puerto["root"])
+		puertos_nodos.append(puerto)
+
+
+func _crear_puerto_acoplamiento(idx: int, cfg: Dictionary) -> Dictionary:
+	var fase: String = str(cfg["fase"])
+	var pos: Vector3 = cfg["puerto_pos"]
+	var normal: Vector3 = cfg["normal_salida"]
+
+	var root := Node3D.new()
+	root.name = "Puerto_%d_%s" % [idx, fase]
+	root.position = pos
+
+	# Docking collar attached to station side
+	var collar := MeshInstance3D.new()
+	var collar_mesh := CylinderMesh.new()
+	collar_mesh.top_radius = 0.34
+	collar_mesh.bottom_radius = 0.42
+	collar_mesh.height = 0.24
+	collar.mesh = collar_mesh
+	collar.position = -normal * 0.45
+	if absf(normal.x) > 0.5:
+		collar.rotation_degrees.z = -90.0 if normal.x > 0.0 else 90.0
+	collar.material_override = PartMeshFactoryScript.make_material(Color(0.6, 0.66, 0.74), 0.75, 0.3)
+	root.add_child(collar)
+
+	# Glowing docking alignment ring
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.46
+	ring_mesh.outer_radius = 0.56
+	ring_mesh.rings = 24
+	ring_mesh.ring_segments = 12
+
+	var ring_mat := PartMeshFactoryScript.make_material(
+		Color(0.2, 0.95, 0.75),
+		0.2,
+		0.25,
+		Color(0.15, 0.95, 0.75),
+		1.8
+	)
+
+	var ring := MeshInstance3D.new()
+	ring.name = "AnilloGuia"
+	ring.mesh = ring_mesh
+	ring.material_override = ring_mat
+	if absf(normal.x) > 0.5:
+		ring.rotation_degrees.z = 90.0
+	root.add_child(ring)
+
+	# Glowing center beacon
+	var beacon := MeshInstance3D.new()
+	beacon.name = "FaroPuerto"
+	var orb := SphereMesh.new()
+	orb.radius = 0.14
+	orb.height = 0.28
+	beacon.mesh = orb
+	beacon.material_override = ring_mat
+	root.add_child(beacon)
+
+	# Trigger Area3D
+	var area := Area3D.new()
+	area.name = "ZonaAcoplamiento"
+	area.monitoring = false
+	area.monitorable = true
+
+	var col := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = RADIO_CAPTURA_PUERTO
+	col.shape = sphere
+	area.add_child(col)
+	root.add_child(area)
+
+	area.body_entered.connect(_on_puerto_body_entered.bind(idx))
+
+	# Holder for the docked 3D module once assembled
+	var module_mount := Node3D.new()
+	module_mount.name = "ModuloMontado"
+	root.add_child(module_mount)
+
+	return {
+		"idx": idx,
+		"fase": fase,
+		"root": root,
+		"area": area,
+		"ring": ring,
+		"beacon": beacon,
+		"material": ring_mat,
+		"module_mount": module_mount,
+		"normal_salida": normal
+	}
+
+
+func _instanciar_jugador() -> void:
+	if not ResourceLoader.exists(SCENE_NAVE):
+		push_warning("MisionISS: No se encontró %s; ejecutando entorno orbital sin nave de jugador." % SCENE_NAVE)
+		return
+
+	var packed := load(SCENE_NAVE) as PackedScene
+	if packed == null:
+		push_warning("MisionISS: Error al cargar %s." % SCENE_NAVE)
+		return
+
+	var inst := packed.instantiate()
+	if not (inst is Node3D):
+		push_warning("MisionISS: %s no es un Node3D." % SCENE_NAVE)
+		inst.queue_free()
+		return
+
+	jugador = inst as Node3D
+	jugador.position = POSICION_INICIO_NAVE
+	if not jugador.is_in_group("jugador"):
+		jugador.add_to_group("jugador")
+
+	if jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		rb.gravity_scale = 0.0
+		rb.linear_velocity = Vector3.ZERO
+		rb.angular_velocity = Vector3.ZERO
+		rb.axis_lock_linear_z = true
+		rb.axis_lock_angular_x = true
+		rb.axis_lock_angular_y = true
+
+	add_child(jugador)
+
+
+func _instanciar_hud() -> void:
+	if not ResourceLoader.exists(SCENE_HUD):
+		return
+
+	var packed := load(SCENE_HUD) as PackedScene
+	if packed == null:
+		return
+
+	hud_instance = packed.instantiate()
+	add_child(hud_instance)
+
+
+func _configurar_camara_respaldo() -> void:
+	if fallback_camera == null:
+		return
+	var viewport_cam := get_viewport().get_camera_3d()
+	if viewport_cam != null and viewport_cam != fallback_camera:
+		fallback_camera.current = false
+	else:
+		fallback_camera.current = true
+
+
+func _physics_process(delta: float) -> void:
+	if cooldown_dock_timer > 0.0:
+		cooldown_dock_timer = maxf(0.0, cooldown_dock_timer - delta)
+
+	# Keep ISS station anchored near orbital origin while allowing free Z-axis spin/tilt
+	if estacion_body != null:
+		var pos_error := -estacion_body.position
+		pos_error.z = 0.0
+		if pos_error.length() > 0.001:
+			estacion_body.apply_central_force(pos_error * estacion_body.mass * 4.0)
+
+	# Subtle cloud rotation on background Earth
+	if tierra_nubes != null:
+		tierra_nubes.rotate_y(delta * 0.025)
+
+	pulse_time += delta
+	_actualizar_animacion_puerto_activo()
+
+	if mision_terminada or jugador == null:
+		return
+
+	# Ensure player stays in 0G
+	if jugador is RigidBody3D and (jugador as RigidBody3D).gravity_scale != 0.0:
+		(jugador as RigidBody3D).gravity_scale = 0.0
+
+	_actualizar_telemetria_orbital(delta)
+
+	# Continuous proximity check as backup to Area3D body_entered
+	if cooldown_dock_timer <= 0.0 and fase_actual_idx < FASES_CONFIG.size():
+		var dist := jugador.global_position.distance_to(get_active_port_position())
+		if dist <= RADIO_CAPTURA_PUERTO:
+			attempt_dock_check()
+
+
+func _actualizar_animacion_puerto_activo() -> void:
+	if fase_actual_idx >= puertos_nodos.size():
+		return
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
+	var ring: MeshInstance3D = puerto["ring"]
+	var beacon: MeshInstance3D = puerto["beacon"]
+	var mat: StandardMaterial3D = puerto["material"]
+
+	var pulse := 1.0 + 0.14 * sin(pulse_time * 4.5)
+	ring.scale = Vector3.ONE * pulse
+	beacon.scale = Vector3.ONE * (0.9 + 0.25 * sin(pulse_time * 6.0))
+
+	var rel_speed := _obtener_velocidad_jugador()
+	if rel_speed >= velocidad_limite_dock and float(GameState.iss_progreso.get("distancia_puerto", 99.0)) < 4.5:
+		mat.albedo_color = Color(1.0, 0.35, 0.2)
+		mat.emission = Color(1.0, 0.25, 0.12)
+	else:
+		mat.albedo_color = Color(0.2, 0.95, 0.75)
+		mat.emission = Color(0.15, 0.95, 0.75)
+
+
+func _actualizar_telemetria_orbital(delta: float) -> void:
+	var rel_speed := _obtener_velocidad_jugador()
+	var dist := 0.0
+	if fase_actual_idx < FASES_CONFIG.size():
+		dist = jugador.global_position.distance_to(get_active_port_position())
+
+	GameState.iss_progreso["fase_actual"] = fase_actual_idx
+	GameState.iss_progreso["distancia_puerto"] = dist
+	GameState.iss_progreso["velocidad_relativa"] = rel_speed
+	GameState.telemetria["altitud"] = ALTITUD_ORBITAL_KM + (jugador.global_position.y * 0.1)
+
+	telemetria_sync_timer += delta
+	if telemetria_sync_timer >= 0.1:
+		telemetria_sync_timer = 0.0
+		GameState.stats_actualizados.emit()
+
+
+func _obtener_velocidad_jugador() -> float:
+	if jugador == null:
+		return 0.0
+	if jugador is RigidBody3D:
+		return (jugador as RigidBody3D).linear_velocity.length()
+	return 0.0
+
+
+func _actualizar_estado_puertos() -> void:
+	for i in range(puertos_nodos.size()):
+		var puerto: Dictionary = puertos_nodos[i]
+		var area: Area3D = puerto["area"]
+		var ring: MeshInstance3D = puerto["ring"]
+		var beacon: MeshInstance3D = puerto["beacon"]
+		var fase: String = str(puerto["fase"])
+
+		var completado := fases_completadas.has(fase)
+		var activo := (i == fase_actual_idx) and not completado and not mision_terminada
+
+		area.set_deferred("monitoring", activo)
+		ring.visible = activo
+		beacon.visible = activo
+
+
+func _on_puerto_body_entered(body: Node3D, port_idx: int) -> void:
+	if mision_terminada or cooldown_dock_timer > 0.0:
+		return
+	if port_idx != fase_actual_idx:
+		return
+	if body != jugador and not body.is_in_group("jugador"):
+		return
+	attempt_dock_check()
+
+
+## Public inspection method for tests and mission logic.
+func get_active_port_position() -> Vector3:
+	if fase_actual_idx < 0 or fase_actual_idx >= puertos_nodos.size():
+		return estacion_body.global_position if estacion_body != null else Vector3.ZERO
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
+	var root: Node3D = puerto["root"]
+	return root.global_position
+
+
+## Public inspection method returning the current phase identifier.
+func get_active_phase_name() -> String:
+	if fase_actual_idx < 0 or fase_actual_idx >= FASES_CONFIG.size():
+		return "completada"
+	return str(FASES_CONFIG[fase_actual_idx]["fase"])
+
+
+## Evaluates docking against the currently active ISS port.
+## Returns a status dictionary for callers/tests.
+func attempt_dock_check() -> Dictionary:
+	if mision_terminada or fase_actual_idx >= FASES_CONFIG.size() or jugador == null:
+		return {"attempted": false, "success": false, "rel_speed": 0.0, "fase": get_active_phase_name()}
+
+	var port_pos := get_active_port_position()
+	var dist := jugador.global_position.distance_to(port_pos)
+	if dist > RADIO_CAPTURA_PUERTO + 0.25:
+		return {"attempted": false, "success": false, "rel_speed": _obtener_velocidad_jugador(), "fase": get_active_phase_name()}
+
+	var cfg: Dictionary = FASES_CONFIG[fase_actual_idx]
+	var fase: String = str(cfg["fase"])
+	var rel_speed := _obtener_velocidad_jugador()
+
+	GameState.iss_progreso["distancia_puerto"] = dist
+	GameState.iss_progreso["velocidad_relativa"] = rel_speed
+
+	cooldown_dock_timer = COOLDOWN_ACOPLAMIENTO
+
+	if rel_speed < velocidad_limite_dock:
+		_completar_fase_acoplamiento(cfg, rel_speed)
+		return {"attempted": true, "success": true, "rel_speed": rel_speed, "fase": fase}
+
+	_procesar_exceso_velocidad(cfg, rel_speed)
+	return {"attempted": true, "success": false, "rel_speed": rel_speed, "fase": fase}
+
+
+func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
+	var fase: String = str(cfg["fase"])
+	var titulo: String = str(cfg["titulo"])
+	var pieza_id: String = str(cfg["pieza_id"])
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
+
+	# 1. Visually attach 3D ISS module onto the station port
+	var module_mount: Node3D = puerto["module_mount"]
+	var module_visual := PartMeshFactoryScript.create_part_visual(pieza_id)
+	module_visual.scale = Vector3.ONE * 1.35
+	module_visual.rotation_degrees = cfg["rotacion_modulo_deg"]
+	module_mount.add_child(module_visual)
+
+	# 2. Update station mass, center of mass, and apply spin/tilt impulse
+	var datos_pieza: Dictionary = GameState.catalogo_piezas.get(pieza_id, {})
+	var masa_modulo: float = float(datos_pieza.get("masa", 400.0))
+	var puerto_local_pos: Vector3 = cfg["puerto_pos"]
+
+	modulos_acoplados_info.append({
+		"fase": fase,
+		"masa": masa_modulo,
+		"pos": Vector2(puerto_local_pos.x, puerto_local_pos.y)
+	})
+
+	var masa_total_estacion := MASA_BASE_ESTACION
+	var momento_total := Vector2.ZERO
+	for mod in modulos_acoplados_info:
+		var m := float(mod["masa"])
+		var p: Vector2 = mod["pos"]
+		masa_total_estacion += m
+		momento_total += p * m
+
+	var nuevo_com := momento_total / masa_total_estacion
+	GameState.iss_progreso["estacion_masa"] = masa_total_estacion
+	GameState.iss_progreso["estacion_centro_masa"] = nuevo_com
+
+	if estacion_body != null:
+		estacion_body.mass = masa_total_estacion
+		estacion_body.center_of_mass = Vector3(nuevo_com.x, nuevo_com.y, 0.0)
+		var torque_z: float = float(cfg["impulso_torque_base"]) + (rel_speed * 25.0)
+		estacion_body.apply_torque_impulse(Vector3(0.0, 0.0, torque_z))
+
+	if com_marker != null:
+		com_marker.position = Vector3(nuevo_com.x, nuevo_com.y, 0.58)
+
+	# 3. Check if player brought matching module in GameState.piezas_instaladas
+	var trajo_modulo := _jugador_equipo_pieza(pieza_id)
+	var ciencia_base := int(datos_pieza.get("ciencia", 40))
+	if trajo_modulo:
+		var ciencia_ganada := ciencia_base + 30
+		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_ganada
+		GameState.registrar_decision(
+			"Fase %d (%s) acoplada a %.2f m/s con módulo propio en Hangar (+%d Ciencia). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f)."
+			% [fase_actual_idx + 1, titulo, rel_speed, ciencia_ganada, masa_total_estacion, nuevo_com.x, nuevo_com.y]
+		)
+	else:
+		var ciencia_orbita := 20
+		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_orbita
+		GameState.registrar_decision(
+			"Fase %d (%s) acoplada a %.2f m/s usando módulo de reserva orbital (+%d Ciencia; no equipado en Hangar). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f)."
+			% [fase_actual_idx + 1, titulo, rel_speed, ciencia_orbita, masa_total_estacion, nuevo_com.x, nuevo_com.y]
+		)
+
+	# 4. Record completion and advance phase
+	fases_completadas.append(fase)
+	GameState.iss_progreso["fases_completadas"] = fases_completadas.duplicate()
+	fase_actual_idx += 1
+	GameState.iss_progreso["fase_actual"] = fase_actual_idx
+
+	# Gently separate player outside the newly attached module for next approach
+	_separar_jugador_suavemente(puerto)
+	_actualizar_estado_puertos()
+
+	GameState.emitir_alerta("¡Módulo %s acoplado con precisión!" % fase, "info")
+	GameState.stats_actualizados.emit()
+
+	# 5. Finish mission when all 3 phases complete
+	if fase_actual_idx >= FASES_CONFIG.size():
+		_finalizar_ensamblaje_exitoso(masa_total_estacion, nuevo_com)
+
+
+func _procesar_exceso_velocidad(cfg: Dictionary, rel_speed: float) -> void:
+	var fase: String = str(cfg["fase"])
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
+
+	GameState.emitir_alerta(
+		"¡Velocidad excesiva (%.2f m/s)! Límite de acoplamiento: %.2f m/s." % [rel_speed, velocidad_limite_dock],
+		"danger"
+	)
+	GameState.registrar_decision(
+		"Intento de acoplamiento brusco en fase '%s' a %.2f m/s (límite %.2f m/s): rebote orbital y daño estructural."
+		% [fase, rel_speed, velocidad_limite_dock]
+	)
+
+	_aplicar_dano_acoplamiento(rel_speed)
+
+	# Gently bounce ship away along outward port normal so player can retry
+	if not mision_terminada and jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		var normal_mundo := _obtener_normal_mundo_puerto(puerto)
+		var bounce_speed := clampf(rel_speed * 0.55, 1.0, 2.5)
+		rb.linear_velocity = normal_mundo * bounce_speed
+		rb.global_position = get_active_port_position() + normal_mundo * (RADIO_CAPTURA_PUERTO + 0.55)
+
+
+func _aplicar_dano_acoplamiento(rel_speed: float) -> void:
+	if jugador == null:
+		return
+	var mensaje := "Acoplamiento ISS excedió %.2f m/s" % velocidad_limite_dock
+	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
+	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
+		_llamar_evaluar_impacto(sistema_danos, rel_speed, mensaje)
+	elif jugador.has_method("evaluar_impacto"):
+		_llamar_evaluar_impacto(jugador, rel_speed, mensaje)
+
+
+func _llamar_evaluar_impacto(target: Object, rel_speed: float, mensaje: String) -> void:
+	for m in target.get_method_list():
+		if str(m.get("name", "")) == "evaluar_impacto":
+			var args: Array = m.get("args", [])
+			if args.size() >= 2:
+				target.call("evaluar_impacto", rel_speed, mensaje)
+			else:
+				target.call("evaluar_impacto", rel_speed)
+			return
+
+
+func _separar_jugador_suavemente(puerto: Dictionary) -> void:
+	if jugador == null:
+		return
+	var normal_mundo := _obtener_normal_mundo_puerto(puerto)
+	var puerto_root: Node3D = puerto["root"]
+	if jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		rb.linear_velocity = Vector3.ZERO
+		rb.angular_velocity = Vector3.ZERO
+	jugador.global_position = puerto_root.global_position + normal_mundo * 1.9
+
+
+func _obtener_normal_mundo_puerto(puerto: Dictionary) -> Vector3:
+	var local_normal: Vector3 = puerto["normal_salida"]
+	if estacion_body != null:
+		return (estacion_body.global_transform.basis * local_normal).normalized()
+	return local_normal.normalized()
+
+
+func _jugador_equipo_pieza(pieza_id: String) -> bool:
+	for item in GameState.piezas_instaladas:
+		if item is Dictionary and str(item.get("id_pieza", "")) == pieza_id:
+			return true
+	return false
+
+
+func _finalizar_ensamblaje_exitoso(masa_estacion: float, com_estacion: Vector2) -> void:
+	mision_terminada = true
+	var bonus_final := 100
+	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + bonus_final
+	GameState.registrar_decision(
+		"Ensamblaje ISS completado en 0G (3/3 fases). Masa final estación: %.0f kg | Centro de masa: (%.2f, %.2f) | Bonus +%d Ciencia."
+		% [masa_estacion, com_estacion.x, com_estacion.y, bonus_final]
+	)
+	GameState.finalizar_mision(true, {
+		"motivo": "Estación ISS ensamblada con éxito en 0G.",
+		"fases_completadas": fases_completadas.size(),
+		"estacion_masa": masa_estacion,
+		"estacion_centro_masa": com_estacion
+	})
+
+
+func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+	mision_terminada = true
+	_actualizar_estado_puertos()
+	if not is_inside_tree():
+		return
+
+	var timer := get_tree().create_timer(1.8)
+	await timer.timeout
+	if not is_inside_tree():
+		return
+	if ResourceLoader.exists(GameState.SCENE_REPORTE):
+		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)
