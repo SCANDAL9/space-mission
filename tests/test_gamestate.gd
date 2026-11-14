@@ -27,7 +27,7 @@ func _init() -> void:
 	_check(gs.has_signal("mision_finalizada"), "Falta señal mision_finalizada")
 
 	# Verificar catálogo base, módulos ISS y patas de aterrizaje Luna
-	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "espectrometro", "satelite_rep", "rcs_fino", "patas_aterrizaje", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
+	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "radiador_termico", "espectrometro", "satelite_rep", "rcs_fino", "patas_aterrizaje", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
 		_check(gs.catalogo_piezas.has(req_id), "Falta pieza %s en catalogo_piezas" % req_id)
 
 	# Verificar telemetría requerida
@@ -79,6 +79,24 @@ func _init() -> void:
 	_check(is_zero_approx(float(stats_osc["centro_masa_offset"].x)), "Preset Lado Oscuro debe estar balanceado en X")
 	_check(bool(gs.oscuro_progreso["repetidor_equipado"]), "preparar_vuelo debe activar oscuro_progreso.repetidor_equipado")
 
+	# Verificar configuración, obligación de escudo frontal y preset Misión 3 (Sonda al Sol)
+	gs.configurar_mision("sol")
+	_check(gs.mision_actual == "sol", "mision_actual debe ser 'sol'")
+	_check(gs.presupuesto_max == 13000, "presupuesto_max Sol debe ser 13000")
+	_check(is_equal_approx(gs.masa_maxima, 2400.0), "masa_maxima Sol debe ser 2400.0")
+	gs.establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(0, 1)}
+	])
+	var stats_sin_escudo: Dictionary = gs.calcular_estadisticas_nave()
+	_check(stats_sin_escudo["es_valida"] == false, "Misión Solar sin Escudo Térmico frontal debe ser inválida")
+	gs.cargar_preset_sol()
+	var stats_sol: Dictionary = gs.preparar_vuelo()
+	_check(stats_sol["es_valida"] == true, "Preset Sol debe ser válido: %s" % str(stats_sol["errores"]))
+	_check(bool(stats_sol["tiene_escudo_frontal"]) and bool(stats_sol["tiene_radiador"]), "Preset Sol debe tener Escudo Frontal y Radiadores")
+	_check(float(stats_sol["enfriamiento_total"]) >= 50.0, "Preset Sol debe tener >= 50 C/s de disipación")
+
 	# Verificar presupuesto excedido
 	for pos in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, -1)]:
 		gs.piezas_instaladas.append({"id_pieza": "satelite_rep", "grid_pos": pos})
@@ -96,6 +114,10 @@ func _init() -> void:
 	_check(patas_visual != null and patas_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para patas_aterrizaje")
 	if patas_visual != null:
 		patas_visual.free()
+	var rad_visual: Node3D = factory_script.create_part_visual("radiador_termico")
+	_check(rad_visual != null and rad_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para radiador_termico")
+	if rad_visual != null:
+		rad_visual.free()
 	gs.free()
 
 	if _failures > 0:
