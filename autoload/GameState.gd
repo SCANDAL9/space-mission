@@ -33,9 +33,10 @@ const MISIONES_CONFIG: Dictionary = {
 		"presupuesto_max": 12000,
 		"masa_maxima": 2800.0,
 		"gravedad": 1.62,
-		"descripcion": "Equipa un satélite repetidor o baterías extra para sobrevivir la zona de sombra.",
-		"escena": "",
-		"habilitada": false
+		"velocidad_aterrizaje_max": 5.0,
+		"descripcion": "Equipa un satélite repetidor para soltar en órbita o baterías extra para cruzar la zona ciega.",
+		"escena": "res://scenes/misiones/MisionOscuro.tscn",
+		"habilitada": true
 	},
 	"sol": {
 		"numero": 3,
@@ -243,6 +244,7 @@ var telemetria: Dictionary = {
 	"energia_max": 100.0,
 	"temperatura": 20.0, # En grados C; > 1000 peligro crítico
 	"senal_tierra": 100.0, # 0.0 a 100.0 %
+	"iluminacion_solar": 1.0, # 1.0 luz directa, 0.0 eclipse/sombra lunar
 	"velocidad": Vector2.ZERO,
 	"altitud": 0.0,
 	"ciencia_obtenida": 0,
@@ -269,6 +271,17 @@ var luna_progreso: Dictionary = {
 	"patas_intactas": true,
 	"velocidad_impacto_final": 0.0,
 	"aterrizado": false
+}
+var oscuro_progreso: Dictionary = {
+	"repetidor_equipado": false,
+	"repetidor_desplegado": false,
+	"repetidor_en_linea_vista": false,
+	"en_sombra": false,
+	"en_apagon": false,
+	"tiempo_apagon": 0.0,
+	"zona_objetivo": Vector2(13.0, 0.0),
+	"distancia_zona": 0.0,
+	"zona_direccion": Vector2.RIGHT
 }
 
 
@@ -314,6 +327,19 @@ func cargar_preset_luna() -> void:
 	])
 
 
+func cargar_preset_lado_oscuro() -> void:
+	establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(0, 1)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(-1, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(1, -1)},
+		{"id_pieza": "satelite_rep", "grid_pos": Vector2i(-1, 0)},
+		{"id_pieza": "bateria_li", "grid_pos": Vector2i(1, 0)},
+		{"id_pieza": "panel_solar", "grid_pos": Vector2i(1, 1)}
+	])
+
+
 func establecer_piezas(nuevas: Array) -> void:
 	piezas_instaladas.clear()
 	for item in nuevas:
@@ -335,6 +361,7 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 	var tiene_motor: bool = false
 	var tiene_rcs_fino: bool = false
 	var patas_count: int = 0
+	var repetidor_count: int = 0
 	var modulos_iss: Array[String] = []
 	var errores: Array[String] = []
 
@@ -364,12 +391,15 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 				tiene_rcs_fino = true
 		elif tipo == "aterrizaje":
 			patas_count += 1
+		elif tipo == "repetidor":
+			repetidor_count += 1
 		elif tipo == "modulo_iss":
 			var fase: String = str(datos.get("fase_iss", ""))
 			if fase != "" and not modulos_iss.has(fase):
 				modulos_iss.append(fase)
 
 	var tiene_patas: bool = patas_count > 0
+	var tiene_repetidor: bool = repetidor_count > 0
 	var grav_actual: float = float(obtener_config_mision_actual().get("gravedad", 0.0))
 	var twr_mision: float = 0.0
 	if grav_actual > 0.0 and masa_total > 0.0:
@@ -406,6 +436,8 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		"tiene_rcs_fino": tiene_rcs_fino,
 		"tiene_patas": tiene_patas,
 		"patas_count": patas_count,
+		"tiene_repetidor": tiene_repetidor,
+		"repetidor_count": repetidor_count,
 		"twr_mision": twr_mision,
 		"modulos_iss": modulos_iss,
 		"errores": errores,
@@ -430,6 +462,7 @@ func preparar_vuelo() -> Dictionary:
 	var resumen := recalcular_stats()
 	telemetria["temperatura"] = 20.0
 	telemetria["senal_tierra"] = 100.0
+	telemetria["iluminacion_solar"] = 1.0
 	telemetria["velocidad"] = Vector2.ZERO
 	telemetria["altitud"] = 0.0
 	telemetria["ciencia_obtenida"] = 0
@@ -446,13 +479,24 @@ func preparar_vuelo() -> Dictionary:
 		"puerto_direccion": Vector2.RIGHT
 	}
 	luna_progreso = {
-		"zona_objetivo": Vector2.ZERO,
+		"zona_objetivo": Vector2(13.0, 0.0) if mision_actual == "lado_oscuro" else Vector2.ZERO,
 		"distancia_zona": 0.0,
 		"zona_direccion": Vector2.DOWN,
 		"patas_equipadas": bool(resumen.get("tiene_patas", false)),
 		"patas_intactas": bool(resumen.get("tiene_patas", false)),
 		"velocidad_impacto_final": 0.0,
 		"aterrizado": false
+	}
+	oscuro_progreso = {
+		"repetidor_equipado": bool(resumen.get("tiene_repetidor", false)),
+		"repetidor_desplegado": false,
+		"repetidor_en_linea_vista": false,
+		"en_sombra": false,
+		"en_apagon": false,
+		"tiempo_apagon": 0.0,
+		"zona_objetivo": Vector2(13.0, 0.0),
+		"distancia_zona": 0.0,
+		"zona_direccion": Vector2.RIGHT
 	}
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
@@ -464,14 +508,22 @@ func preparar_vuelo() -> Dictionary:
 	if not bool(resumen["tiene_rcs_fino"]) and mision_actual == "iss":
 		registrar_decision("Sin Propulsores RCS Finos en misión ISS: las maniobras de precisión < 0.5 m/s serán más difíciles.")
 
-	if mision_actual == "luna":
+	if mision_actual == "luna" or mision_actual == "lado_oscuro":
 		if not bool(resumen.get("tiene_patas", false)):
-			registrar_decision("Sin Patas de Aterrizaje en Misión Lunar: el umbral de impacto seguro baja a 2.5 m/s.")
+			registrar_decision("Sin Patas de Aterrizaje en entorno lunar: el umbral de impacto seguro baja a 2.5 m/s.")
 		var twr: float = float(resumen.get("twr_mision", 0.0))
 		if twr < 1.05:
 			registrar_decision("Empuje insuficiente para gravedad lunar (TWR %.2f < 1.05): la nave no podrá frenar el descenso." % twr)
 		else:
 			registrar_decision("Relación Empuje/Peso lunar adecuada (TWR %.2f): capacidad de frenado confirmada." % twr)
+
+	if mision_actual == "lado_oscuro":
+		if bool(resumen.get("tiene_repetidor", false)):
+			registrar_decision("Satélite Repetidor equipado: suéltalo en órbita iluminada ([R]) antes de cruzar detrás de la Luna para evitar apagón de señal.")
+		else:
+			registrar_decision("Sin Satélite Repetidor en Misión Lado Oscuro: cruzar detrás de la Luna provocará pérdida total de telemetría (vuelo a ciegas).")
+		if float(resumen.get("energia_max", 0.0)) < 150.0:
+			registrar_decision("Capacidad de batería ajustada (%.0f u) para eclipse lunar donde los paneles solares no generan." % float(resumen.get("energia_max", 0.0)))
 
 	if float(resumen["balance_energetico"]) < 0.0:
 		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))
