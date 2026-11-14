@@ -1,0 +1,194 @@
+extends RefCounted
+
+## Wrapper de catálogo de piezas para el Hangar 3D.
+## Lee GameState.catalogo_piezas, agrupa por categoría técnica y formatea resúmenes.
+
+const CATEGORIAS_ORDEN: Array[String] = [
+	"Todas",
+	"Núcleo",
+	"Propulsión/RCS",
+	"Energía/Combustible",
+	"Módulos ISS",
+	"Ciencia/Defensa"
+]
+
+const TIPO_A_CATEGORIA: Dictionary = {
+	"nucleo": "Núcleo",
+	"motor": "Propulsión/RCS",
+	"tanque": "Energía/Combustible",
+	"panel_solar": "Energía/Combustible",
+	"bateria": "Energía/Combustible",
+	"modulo_iss": "Módulos ISS",
+	"escudo_termico": "Ciencia/Defensa",
+	"sensor": "Ciencia/Defensa",
+	"repetidor": "Ciencia/Defensa",
+	"antena": "Ciencia/Defensa",
+	"paracaidas": "Ciencia/Defensa"
+}
+
+var _catalogo_personalizado: Dictionary = {}
+
+
+func _init(catalogo_override: Dictionary = {}) -> void:
+	_catalogo_personalizado = catalogo_override
+
+
+func obtener_catalogo() -> Dictionary:
+	if not _catalogo_personalizado.is_empty():
+		return _catalogo_personalizado
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var gs := (loop as SceneTree).root.get_node_or_null("GameState")
+		if gs != null:
+			return gs.catalogo_piezas
+	return {}
+
+
+func obtener_categoria_de_tipo(tipo: String) -> String:
+	return str(TIPO_A_CATEGORIA.get(tipo, "Ciencia/Defensa"))
+
+
+func obtener_categoria_pieza(id_pieza: String) -> String:
+	var datos := obtener_pieza(id_pieza)
+	if datos.is_empty():
+		return "Ciencia/Defensa"
+	return obtener_categoria_de_tipo(str(datos.get("tipo", "")))
+
+
+func obtener_pieza(id_pieza: String) -> Dictionary:
+	var catalogo := obtener_catalogo()
+	if not catalogo.has(id_pieza):
+		return {}
+	var entrada: Dictionary = catalogo[id_pieza].duplicate(true)
+	entrada["id"] = id_pieza
+	entrada["categoria"] = obtener_categoria_de_tipo(str(entrada.get("tipo", "")))
+	return entrada
+
+
+func obtener_piezas_filtradas(categoria: String = "Todas") -> Array[Dictionary]:
+	var catalogo := obtener_catalogo()
+	var resultado: Array[Dictionary] = []
+
+	for id_pieza in catalogo.keys():
+		var datos := obtener_pieza(str(id_pieza))
+		if datos.is_empty():
+			continue
+		if categoria == "Todas" or str(datos.get("categoria", "")) == categoria:
+			resultado.append(datos)
+
+	resultado.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var idx_a := CATEGORIAS_ORDEN.find(str(a.get("categoria", "")))
+		var idx_b := CATEGORIAS_ORDEN.find(str(b.get("categoria", "")))
+		if idx_a != idx_b:
+			return idx_a < idx_b
+		var costo_a := int(a.get("costo", 0))
+		var costo_b := int(b.get("costo", 0))
+		if costo_a != costo_b:
+			return costo_a < costo_b
+		return str(a.get("nombre", "")) < str(b.get("nombre", ""))
+	)
+	return resultado
+
+
+func obtener_piezas_agrupadas() -> Dictionary:
+	var grupos: Dictionary = {}
+	for cat in CATEGORIAS_ORDEN:
+		if cat != "Todas":
+			grupos[cat] = []
+
+	for pieza in obtener_piezas_filtradas("Todas"):
+		var cat := str(pieza.get("categoria", "Ciencia/Defensa"))
+		if not grupos.has(cat):
+			grupos[cat] = []
+		grupos[cat].append(pieza)
+
+	return grupos
+
+
+func formatear_resumen_corto(id_pieza: String) -> String:
+	var datos := obtener_pieza(id_pieza)
+	if datos.is_empty():
+		return id_pieza
+
+	var partes: Array[String] = [
+		"$%d" % int(datos.get("costo", 0)),
+		"%.0f kg" % float(datos.get("masa", 0.0))
+	]
+
+	var empuje := float(datos.get("empuje", 0.0))
+	if empuje > 0.0:
+		if bool(datos.get("es_rcs_fino", false)):
+			partes.append("Emp %.0f (RCS Fino)" % empuje)
+		else:
+			partes.append("Emp %.0f" % empuje)
+
+	var comb := float(datos.get("capacidad_comb", 0.0))
+	if comb > 0.0:
+		partes.append("Comb +%.0f" % comb)
+
+	var bat := float(datos.get("capacidad_bat", 0.0))
+	if bat > 0.0:
+		partes.append("Bat +%.0f" % bat)
+
+	var energia := float(datos.get("energia", 0.0))
+	if not is_zero_approx(energia):
+		var signo := "+" if energia > 0.0 else ""
+		partes.append("E %s%.0f/s" % [signo, energia])
+
+	var ciencia := int(datos.get("ciencia", 0))
+	if ciencia > 0:
+		partes.append("Ciencia +%d" % ciencia)
+
+	return " | ".join(partes)
+
+
+func formatear_detalle(id_pieza: String) -> String:
+	var datos := obtener_pieza(id_pieza)
+	if datos.is_empty():
+		return "Selecciona una pieza del catálogo."
+
+	var lineas: Array[String] = []
+	lineas.append("%s [%s]" % [str(datos.get("nombre", id_pieza)), str(datos.get("categoria", ""))])
+	lineas.append("Costo: $%d   |   Masa: %.0f kg" % [int(datos.get("costo", 0)), float(datos.get("masa", 0.0))])
+
+	var empuje := float(datos.get("empuje", 0.0))
+	if empuje > 0.0:
+		var extra_rcs := ""
+		if bool(datos.get("es_rcs_fino", false)):
+			extra_rcs = " (Modo Fino: %.0f N)" % float(datos.get("empuje_fino", 90.0))
+		lineas.append("Empuje: %.0f N%s   |   Consumo Comb.: %.1f/s" % [
+			empuje,
+			extra_rcs,
+			float(datos.get("consumo_comb", 0.0))
+		])
+
+	var comb := float(datos.get("capacidad_comb", 0.0))
+	if comb > 0.0:
+		lineas.append("Capacidad de Combustible: +%.0f" % comb)
+
+	var bat := float(datos.get("capacidad_bat", 0.0))
+	if bat > 0.0:
+		lineas.append("Capacidad de Batería: +%.0f" % bat)
+
+	var energia := float(datos.get("energia", 0.0))
+	if not is_zero_approx(energia):
+		var signo := "+" if energia > 0.0 else ""
+		lineas.append("Balance Eléctrico: %s%.1f /s" % [signo, energia])
+
+	var calor := float(datos.get("resistencia_calor", 0.0))
+	if calor > 0.0:
+		lineas.append("Resistencia Térmica: %.0f" % calor)
+
+	var ciencia := int(datos.get("ciencia", 0))
+	if ciencia > 0:
+		lineas.append("Aporte Científico: +%d" % ciencia)
+
+	var fase_iss := str(datos.get("fase_iss", ""))
+	if fase_iss != "":
+		lineas.append("Fase ISS requerida: %s" % fase_iss.capitalize())
+
+	var desc := str(datos.get("descripcion", ""))
+	if desc != "":
+		lineas.append(desc)
+
+	return "\n".join(lineas)
