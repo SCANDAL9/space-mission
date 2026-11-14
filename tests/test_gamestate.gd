@@ -67,6 +67,18 @@ func _init() -> void:
 	_check(float(stats_luna["twr_mision"]) > 1.0, "Preset Luna debe tener TWR lunar > 1.0")
 	_check(bool(gs.luna_progreso["patas_equipadas"]) and bool(gs.luna_progreso["patas_intactas"]), "preparar_vuelo Luna debe activar luna_progreso")
 
+	# Verificar configuración y preset Misión 2 (El Lado Oscuro)
+	gs.configurar_mision("lado_oscuro")
+	_check(gs.mision_actual == "lado_oscuro", "mision_actual debe ser 'lado_oscuro'")
+	_check(gs.presupuesto_max == 12000, "presupuesto_max Lado Oscuro debe ser 12000")
+	_check(is_equal_approx(gs.masa_maxima, 2800.0), "masa_maxima Lado Oscuro debe ser 2800.0")
+	gs.cargar_preset_lado_oscuro()
+	var stats_osc: Dictionary = gs.preparar_vuelo()
+	_check(stats_osc["es_valida"] == true, "Preset Lado Oscuro debe ser válido: %s" % str(stats_osc["errores"]))
+	_check(bool(stats_osc["tiene_repetidor"]) and int(stats_osc["repetidor_count"]) >= 1, "Preset Lado Oscuro debe incluir satelite_rep")
+	_check(is_zero_approx(float(stats_osc["centro_masa_offset"].x)), "Preset Lado Oscuro debe estar balanceado en X")
+	_check(bool(gs.oscuro_progreso["repetidor_equipado"]), "preparar_vuelo debe activar oscuro_progreso.repetidor_equipado")
+
 	# Verificar presupuesto excedido
 	for pos in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, -1)]:
 		gs.piezas_instaladas.append({"id_pieza": "satelite_rep", "grid_pos": pos})
