@@ -1,0 +1,440 @@
+extends Node
+
+## Shared game state and data contract for Odisea Orbital.
+## Acts as the single communication bus between Hangar, Nave, Misiones, and UI.
+
+# Señales globales para desacoplar UI y Físicas
+signal stats_actualizados
+signal alerta_mision(mensaje: String, tipo: String) # tipo: "info", "warning", "danger"
+signal mision_finalizada(exito: bool, resumen: Dictionary)
+
+const SCENE_SELECTOR := "res://scenes/ui/SelectorMision.tscn"
+const SCENE_HANGAR := "res://scenes/hangar/Hangar3D.tscn"
+const SCENE_REPORTE := "res://scenes/ui/ReporteFinal.tscn"
+
+# Definición de las 5 misiones del proyecto
+const MISIONES_CONFIG: Dictionary = {
+	"luna": {
+		"numero": 1,
+		"nombre": "Alunizaje Clásico",
+		"subtitulo": "Cara visible de la Luna",
+		"presupuesto_max": 10000,
+		"masa_maxima": 2500.0,
+		"gravedad": 1.62,
+		"descripcion": "Equilibra empuje, combustible y descenso suave (< 5 m/s) sin atmósfera.",
+		"escena": "",
+		"habilitada": false
+	},
+	"lado_oscuro": {
+		"numero": 2,
+		"nombre": "El Lado Oscuro",
+		"subtitulo": "Cara oculta de la Luna",
+		"presupuesto_max": 12000,
+		"masa_maxima": 2800.0,
+		"gravedad": 1.62,
+		"descripcion": "Equipa un satélite repetidor o baterías extra para sobrevivir la zona de sombra.",
+		"escena": "",
+		"habilitada": false
+	},
+	"sol": {
+		"numero": 3,
+		"nombre": "Sonda al Sol",
+		"subtitulo": "Estilo Parker Probe",
+		"presupuesto_max": 13000,
+		"masa_maxima": 2400.0,
+		"gravedad": 0.5,
+		"descripcion": "Escudo térmico frontal obligatorio para resistir radiación solar extrema.",
+		"escena": "",
+		"habilitada": false
+	},
+	"marte": {
+		"numero": 4,
+		"nombre": "Descenso en Marte",
+		"subtitulo": "Atmósfera y Latencia",
+		"presupuesto_max": 13500,
+		"masa_maxima": 3000.0,
+		"gravedad": 3.71,
+		"descripcion": "Entrada atmosférica con paracaídas y latencia de comunicaciones de 1.5 s.",
+		"escena": "",
+		"habilitada": false
+	},
+	"iss": {
+		"numero": 5,
+		"nombre": "Ensamblaje ISS",
+		"subtitulo": "Estación en Órbita (0G)",
+		"presupuesto_max": 14000,
+		"masa_maxima": 3400.0,
+		"gravedad": 0.0,
+		"velocidad_acoplamiento_max": 0.5,
+		"fases_iss": ["energia", "habitacion", "laboratorio"],
+		"descripcion": "Construye módulos de la estación por fases (Energía, Habitación, Laboratorio) y acopla a < 0.5 m/s en gravedad cero.",
+		"escena": "res://scenes/misiones/MisionISS.tscn",
+		"habilitada": true
+	}
+}
+
+# Configuración de la misión seleccionada
+var mision_actual: String = "luna" # "luna", "lado_oscuro", "sol", "marte", "iss"
+var presupuesto_max: int = 10000
+var masa_maxima: float = 2500.0
+
+# Catálogo base de piezas
+# Tipos: "nucleo", "motor", "tanque", "panel_solar", "bateria", "escudo_termico", "antena", "sensor", "paracaidas", "repetidor", "modulo_iss"
+var catalogo_piezas: Dictionary = {
+	"nucleo_comando": {
+		"nombre": "Núcleo de Comando",
+		"tipo": "nucleo",
+		"costo": 1000,
+		"masa": 450.0,
+		"capacidad_bat": 60.0,
+		"energia": 5.0,
+		"ciencia": 0,
+		"descripcion": "Módulo central presurizado con aviónica y puerto de control."
+	},
+	"motor_quimico": {
+		"nombre": "Motor Químico",
+		"tipo": "motor",
+		"costo": 1500,
+		"masa": 400.0,
+		"empuje": 1200.0,
+		"consumo_comb": 15.0,
+		"energia": 0.0,
+		"ciencia": 0,
+		"es_rcs_fino": false,
+		"descripcion": "Alto empuje para maniobras rápidas y descenso planetario."
+	},
+	"motor_ionico": {
+		"nombre": "Motor Iónico",
+		"tipo": "motor",
+		"costo": 2500,
+		"masa": 200.0,
+		"empuje": 350.0,
+		"consumo_comb": 2.0,
+		"energia": -25.0,
+		"ciencia": 0,
+		"es_rcs_fino": false,
+		"descripcion": "Muy eficiente en combustible, pero exige alta generación eléctrica."
+	},
+	"rcs_fino": {
+		"nombre": "Propulsores RCS Finos",
+		"tipo": "motor",
+		"costo": 1200,
+		"masa": 140.0,
+		"empuje": 260.0,
+		"empuje_fino": 90.0,
+		"consumo_comb": 1.5,
+		"energia": -5.0,
+		"ciencia": 0,
+		"es_rcs_fino": true,
+		"descripcion": "Micro-propulsores de precisión para acoplamiento orbital (< 0.5 m/s)."
+	},
+	"tanque_std": {
+		"nombre": "Tanque Combustible",
+		"tipo": "tanque",
+		"costo": 800,
+		"masa": 500.0,
+		"capacidad_comb": 100.0,
+		"energia": 0.0,
+		"ciencia": 0,
+		"descripcion": "Reserva estándar de propelente para motores y RCS."
+	},
+	"panel_solar": {
+		"nombre": "Panel Solar",
+		"tipo": "panel_solar",
+		"costo": 1000,
+		"masa": 120.0,
+		"energia": 40.0,
+		"ciencia": 0,
+		"descripcion": "Genera energía continua mientras haya iluminación solar."
+	},
+	"bateria_li": {
+		"nombre": "Batería Litio",
+		"tipo": "bateria",
+		"costo": 900,
+		"masa": 180.0,
+		"capacidad_bat": 100.0,
+		"energia": 0.0,
+		"ciencia": 0,
+		"descripcion": "Aumenta la capacidad total de almacenamiento eléctrico."
+	},
+	"escudo_carbono": {
+		"nombre": "Escudo Térmico",
+		"tipo": "escudo_termico",
+		"costo": 2000,
+		"masa": 350.0,
+		"resistencia_calor": 100.0,
+		"energia": 0.0,
+		"ciencia": 0,
+		"descripcion": "Protege la nave contra radiación extrema y reentrada."
+	},
+	"espectrometro": {
+		"nombre": "Espectrómetro",
+		"tipo": "sensor",
+		"costo": 1800,
+		"masa": 150.0,
+		"energia": -15.0,
+		"ciencia": 50,
+		"descripcion": "Instrumento científico de alto valor para recolección orbital."
+	},
+	"satelite_rep": {
+		"nombre": "Satélite Repetidor",
+		"tipo": "repetidor",
+		"costo": 2200,
+		"masa": 300.0,
+		"energia": -5.0,
+		"ciencia": 20,
+		"descripcion": "Mantiene enlace de telemetría en órbita oculta."
+	},
+	"modulo_iss_energia": {
+		"nombre": "Módulo ISS: Energía",
+		"tipo": "modulo_iss",
+		"fase_iss": "energia",
+		"costo": 1600,
+		"masa": 380.0,
+		"energia": 60.0,
+		"ciencia": 40,
+		"descripcion": "Armazón solar principal para alimentar la Estación Espacial."
+	},
+	"modulo_iss_habitacion": {
+		"nombre": "Módulo ISS: Habitación",
+		"tipo": "modulo_iss",
+		"fase_iss": "habitacion",
+		"costo": 1800,
+		"masa": 420.0,
+		"energia": -10.0,
+		"ciencia": 50,
+		"descripcion": "Módulo presurizado habitable para la tripulación orbital."
+	},
+	"modulo_iss_laboratorio": {
+		"nombre": "Módulo ISS: Laboratorio",
+		"tipo": "modulo_iss",
+		"fase_iss": "laboratorio",
+		"costo": 2100,
+		"masa": 450.0,
+		"energia": -15.0,
+		"ciencia": 80,
+		"descripcion": "Laboratorio de microgravedad para experimentos científicos."
+	}
+}
+
+# Configuración de la nave armada en el Hangar
+# Formato de cada elemento: { "id_pieza": String, "grid_pos": Vector2i }
+var piezas_instaladas: Array[Dictionary] = []
+
+# Variables en tiempo real durante el vuelo (leídas por el HUD, escritas por Nave/Misión)
+var telemetria: Dictionary = {
+	"costo_total": 0,
+	"masa_total": 0.0,
+	"centro_masa_offset": Vector2.ZERO,
+	"combustible": 100.0,
+	"combustible_max": 100.0,
+	"energia": 100.0,
+	"energia_max": 100.0,
+	"temperatura": 20.0, # En grados C; > 1000 peligro crítico
+	"senal_tierra": 100.0, # 0.0 a 100.0 %
+	"velocidad": Vector2.ZERO,
+	"altitud": 0.0,
+	"ciencia_obtenida": 0,
+	"decisiones_log": [] # Registro de eventos para el reporte final
+}
+
+# Estado adicional para seguimiento del reporte y progreso ISS
+var ultimo_resumen: Dictionary = {}
+var iss_progreso: Dictionary = {
+	"fase_actual": 0,
+	"fases_completadas": [],
+	"estacion_masa": 1200.0,
+	"estacion_centro_masa": Vector2.ZERO,
+	"modo_fino_activo": false,
+	"distancia_puerto": 0.0,
+	"velocidad_relativa": 0.0
+}
+
+
+func _ready() -> void:
+	configurar_mision("iss")
+
+
+func configurar_mision(id_mision: String) -> void:
+	if not MISIONES_CONFIG.has(id_mision):
+		push_warning("Misión desconocida: %s" % id_mision)
+		return
+	mision_actual = id_mision
+	var cfg: Dictionary = MISIONES_CONFIG[id_mision]
+	presupuesto_max = int(cfg.get("presupuesto_max", 10000))
+	masa_maxima = float(cfg.get("masa_maxima", 2500.0))
+	recalcular_stats()
+
+
+func obtener_config_mision_actual() -> Dictionary:
+	return MISIONES_CONFIG.get(mision_actual, MISIONES_CONFIG["iss"])
+
+
+func cargar_preset_iss() -> void:
+	establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "modulo_iss_energia", "grid_pos": Vector2i(0, 1)},
+		{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0)},
+		{"id_pieza": "panel_solar", "grid_pos": Vector2i(1, 0)}
+	])
+
+
+func establecer_piezas(nuevas: Array) -> void:
+	piezas_instaladas.clear()
+	for item in nuevas:
+		if item is Dictionary:
+			piezas_instaladas.append(item)
+	recalcular_stats()
+
+
+func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -> Dictionary:
+	var costo_total: int = 0
+	var masa_total: float = 0.0
+	var momento_ponderado := Vector2.ZERO
+	var combustible_max: float = 0.0
+	var energia_max: float = 50.0 # Reserva base del chasis
+	var balance_energetico: float = 0.0
+	var empuje_total: float = 0.0
+	var ciencia_potencial: int = 0
+	var tiene_nucleo: bool = false
+	var tiene_motor: bool = false
+	var tiene_rcs_fino: bool = false
+	var modulos_iss: Array[String] = []
+	var errores: Array[String] = []
+
+	for item in piezas:
+		var id_pieza: String = str(item.get("id_pieza", ""))
+		if not catalogo_piezas.has(id_pieza):
+			continue
+		var datos: Dictionary = catalogo_piezas[id_pieza]
+		var masa_pieza: float = float(datos.get("masa", 0.0))
+		var grid_pos: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+
+		costo_total += int(datos.get("costo", 0))
+		masa_total += masa_pieza
+		momento_ponderado += Vector2(grid_pos.x, grid_pos.y) * masa_pieza
+		combustible_max += float(datos.get("capacidad_comb", 0.0))
+		energia_max += float(datos.get("capacidad_bat", 0.0))
+		balance_energetico += float(datos.get("energia", 0.0))
+		empuje_total += float(datos.get("empuje", 0.0))
+		ciencia_potencial += int(datos.get("ciencia", 0))
+
+		var tipo: String = str(datos.get("tipo", ""))
+		if tipo == "nucleo":
+			tiene_nucleo = true
+		elif tipo == "motor":
+			tiene_motor = true
+			if bool(datos.get("es_rcs_fino", false)):
+				tiene_rcs_fino = true
+		elif tipo == "modulo_iss":
+			var fase: String = str(datos.get("fase_iss", ""))
+			if fase != "" and not modulos_iss.has(fase):
+				modulos_iss.append(fase)
+
+	var centro_masa_offset := Vector2.ZERO
+	if masa_total > 0.0:
+		centro_masa_offset = momento_ponderado / masa_total
+
+	if piezas.is_empty():
+		errores.append("No hay piezas instaladas en el Hangar.")
+	if not tiene_nucleo:
+		errores.append("Falta un Núcleo de Comando en la nave.")
+	if not tiene_motor:
+		errores.append("Falta al menos un motor o propulsor para maniobrar.")
+	if combustible_max <= 0.0 and tiene_motor:
+		errores.append("La nave necesita al menos un Tanque de Combustible.")
+	if costo_total > presupuesto_max:
+		errores.append("Presupuesto excedido ($%d / $%d)." % [costo_total, presupuesto_max])
+	if masa_total > masa_maxima:
+		errores.append("Masa máxima excedida (%.0f kg / %.0f kg)." % [masa_total, masa_maxima])
+
+	return {
+		"costo_total": costo_total,
+		"masa_total": masa_total,
+		"centro_masa_offset": centro_masa_offset,
+		"combustible_max": combustible_max,
+		"energia_max": energia_max,
+		"balance_energetico": balance_energetico,
+		"empuje_total": empuje_total,
+		"ciencia_potencial": ciencia_potencial,
+		"tiene_nucleo": tiene_nucleo,
+		"tiene_motor": tiene_motor,
+		"tiene_rcs_fino": tiene_rcs_fino,
+		"modulos_iss": modulos_iss,
+		"errores": errores,
+		"es_valida": errores.is_empty()
+	}
+
+
+func recalcular_stats() -> Dictionary:
+	var resumen := calcular_estadisticas_nave(piezas_instaladas)
+	telemetria["costo_total"] = resumen["costo_total"]
+	telemetria["masa_total"] = resumen["masa_total"]
+	telemetria["centro_masa_offset"] = resumen["centro_masa_offset"]
+	telemetria["combustible_max"] = resumen["combustible_max"]
+	telemetria["combustible"] = resumen["combustible_max"]
+	telemetria["energia_max"] = resumen["energia_max"]
+	telemetria["energia"] = resumen["energia_max"]
+	stats_actualizados.emit()
+	return resumen
+
+
+func preparar_vuelo() -> Dictionary:
+	var resumen := recalcular_stats()
+	telemetria["temperatura"] = 20.0
+	telemetria["senal_tierra"] = 100.0
+	telemetria["velocidad"] = Vector2.ZERO
+	telemetria["altitud"] = 0.0
+	telemetria["ciencia_obtenida"] = 0
+	telemetria["decisiones_log"] = []
+	ultimo_resumen = {}
+	iss_progreso = {
+		"fase_actual": 0,
+		"fases_completadas": [],
+		"estacion_masa": 1200.0,
+		"estacion_centro_masa": Vector2.ZERO,
+		"modo_fino_activo": false,
+		"distancia_puerto": 0.0,
+		"velocidad_relativa": 0.0
+	}
+
+	var com: Vector2 = telemetria["centro_masa_offset"]
+	if com.length() >= 0.2:
+		registrar_decision("Diseño asimétrico detectado en Hangar (Centro de Masa desplazado %.2f m): provocará torque al acelerar." % com.length())
+	else:
+		registrar_decision("Diseño balanceado en Hangar (Centro de Masa %.2f m): estabilidad rotacional óptima." % com.length())
+
+	if not bool(resumen["tiene_rcs_fino"]) and mision_actual == "iss":
+		registrar_decision("Sin Propulsores RCS Finos en misión ISS: las maniobras de precisión < 0.5 m/s serán más difíciles.")
+
+	if float(resumen["balance_energetico"]) < 0.0:
+		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))
+
+	stats_actualizados.emit()
+	return resumen
+
+
+func registrar_decision(evento: String) -> void:
+	if evento.strip_edges() == "":
+		return
+	var log_actual: Array = telemetria.get("decisiones_log", [])
+	if not log_actual.is_empty() and str(log_actual[-1]) == evento:
+		return
+	log_actual.append(evento)
+	telemetria["decisiones_log"] = log_actual
+	stats_actualizados.emit()
+
+
+func emitir_alerta(mensaje: String, tipo: String = "info") -> void:
+	alerta_mision.emit(mensaje, tipo)
+
+
+func finalizar_mision(exito: bool, resumen: Dictionary) -> void:
+	var resumen_completo: Dictionary = resumen.duplicate(true)
+	resumen_completo["exito"] = exito
+	resumen_completo["mision"] = mision_actual
+	resumen_completo["decisiones_log"] = telemetria.get("decisiones_log", []).duplicate()
+	resumen_completo["ciencia_obtenida"] = telemetria.get("ciencia_obtenida", 0)
+	ultimo_resumen = resumen_completo
+	mision_finalizada.emit(exito, resumen_completo)

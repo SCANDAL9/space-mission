@@ -1,0 +1,78 @@
+extends SceneTree
+
+## Headless unit tests for GameState.gd contract and calculations (S1, S2).
+
+var _failures: int = 0
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		push_error("ASSERT FAILED: %s" % msg)
+		_failures += 1
+
+
+func _init() -> void:
+	var game_state_script: GDScript = load("res://autoload/GameState.gd")
+	_check(game_state_script != null, "GameState.gd debe cargar sin errores")
+	if game_state_script == null:
+		quit(1)
+		return
+
+	var gs: Node = game_state_script.new()
+	gs._ready()
+
+	# Verificar contrato de señales
+	_check(gs.has_signal("stats_actualizados"), "Falta señal stats_actualizados")
+	_check(gs.has_signal("alerta_mision"), "Falta señal alerta_mision")
+	_check(gs.has_signal("mision_finalizada"), "Falta señal mision_finalizada")
+
+	# Verificar catálogo base y módulos ISS
+	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "espectrometro", "satelite_rep", "rcs_fino", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
+		_check(gs.catalogo_piezas.has(req_id), "Falta pieza %s en catalogo_piezas" % req_id)
+
+	# Verificar telemetría requerida
+	for key in ["costo_total", "masa_total", "centro_masa_offset", "combustible", "combustible_max", "energia", "energia_max", "temperatura", "senal_tierra", "velocidad", "altitud", "ciencia_obtenida", "decisiones_log"]:
+		_check(gs.telemetria.has(key), "Falta clave %s en telemetria" % key)
+
+	# Verificar configuración de misión ISS y cálculo de centro de masa
+	gs.configurar_mision("iss")
+	_check(gs.mision_actual == "iss", "mision_actual debe ser 'iss'")
+	_check(gs.presupuesto_max == 14000, "presupuesto_max ISS inesperado")
+
+	gs.establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0)}
+	])
+	var stats: Dictionary = gs.preparar_vuelo()
+	_check(stats["es_valida"] == true, "Nave básica ISS debe ser válida: %s" % str(stats["errores"]))
+	_check(stats["tiene_rcs_fino"] == true, "Debe detectar RCS fino")
+	_check(gs.telemetria["centro_masa_offset"].x < 0.0, "Tanque a la izquierda (-1,0) debe desplazar CoM hacia X negativo")
+	_check(gs.telemetria["decisiones_log"].size() >= 1, "preparar_vuelo debe registrar decisión educativa sobre balance")
+
+	# Verificar preset ISS
+	gs.cargar_preset_iss()
+	var stats_preset: Dictionary = gs.calcular_estadisticas_nave()
+	_check(stats_preset["es_valida"] == true, "Preset ISS debe ser válido")
+
+	# Verificar presupuesto excedido
+	for pos in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, -1)]:
+		gs.piezas_instaladas.append({"id_pieza": "satelite_rep", "grid_pos": pos})
+	var stats_over: Dictionary = gs.calcular_estadisticas_nave()
+	_check(stats_over["es_valida"] == false, "Exceder presupuesto/masa debe invalidar diseño")
+
+	# Verificar PartMeshFactory
+	var factory_script: GDScript = load("res://assets/PartMeshFactory.gd")
+	_check(factory_script != null, "PartMeshFactory.gd debe cargar sin errores")
+	var sample_visual: Node3D = factory_script.create_part_visual("modulo_iss_energia")
+	_check(sample_visual != null and sample_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D")
+	if sample_visual != null:
+		sample_visual.free()
+	gs.free()
+
+	if _failures > 0:
+		print("TEST_GAMESTATE_FAILED: %d" % _failures)
+		quit(1)
+	else:
+		print("TEST_GAMESTATE_OK")
+		quit(0)
