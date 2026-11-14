@@ -48,8 +48,10 @@ func _refrescar_telemetria() -> void:
 	var iss: Dictionary = GameState.iss_progreso
 	var luna: Dictionary = GameState.luna_progreso
 	var oscuro: Dictionary = GameState.oscuro_progreso
+	var sol: Dictionary = GameState.sol_progreso
 	var es_luna := GameState.mision_actual == "luna"
 	var es_oscuro := GameState.mision_actual == "lado_oscuro"
+	var es_sol := GameState.mision_actual == "sol"
 	var apagon := es_oscuro and (bool(oscuro.get("en_apagon", false)) or float(tel.get("senal_tierra", 100.0)) <= 5.0)
 
 	var vel_vec: Vector2 = tel.get("velocidad", Vector2.ZERO)
@@ -76,6 +78,16 @@ func _refrescar_telemetria() -> void:
 		var flecha_zona := _flecha_para_vector(dir_zona)
 		_lbl_distancia.text = "ZONA %s %.2f m" % [flecha_zona, dist_zona]
 		_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist_zona < 3.6 else Color(0.86, 0.94, 1.0))
+	elif es_sol:
+		var dist_sol: float = float(sol.get("distancia_sol", 30.0))
+		_lbl_velocidad.text = "VEL: %.2f m/s | SOL %.1fm" % [rapidez, dist_sol]
+		_lbl_velocidad.add_theme_color_override("font_color", Color(0.35, 0.95, 0.72) if dist_sol <= 20.5 else Color(0.92, 0.96, 1.0))
+
+		var scan_prog: float = float(sol.get("escaneo_progreso", 0.0))
+		var scan_act := bool(sol.get("escaneo_activo", false))
+		var estado_scan := "100% OK" if scan_prog >= 100.0 else ("%.0f%% [ESCANEANDO]" % scan_prog if scan_act else "%.0f%% [GIRA LADO]" % scan_prog)
+		_lbl_distancia.text = "CORONA: %s" % estado_scan
+		_lbl_distancia.add_theme_color_override("font_color", Color(0.32, 0.95, 0.72) if (scan_act or scan_prog >= 100.0) else Color(1.0, 0.82, 0.32))
 	elif GameState.mision_actual == "iss":
 		_lbl_velocidad.text = "VEL: %.2f m/s (< 0.50)" % rapidez
 		if rapidez < 0.5:
@@ -143,6 +155,13 @@ func _refrescar_telemetria() -> void:
 			_lbl_estacion_com.text = "REP: PULSA [R] ÓRBITA"
 		else:
 			_lbl_estacion_com.text = "REP: NO EQUIPADO"
+	elif es_sol:
+		var esc_ok := bool(sol.get("escudo_alineado", true))
+		_lbl_fase_iss.text = "ESCUDO: ALINEADO" if esc_ok else "ESCUDO: ¡EXPUESTO!"
+		_lbl_fase_iss.add_theme_color_override("font_color", Color(0.35, 0.95, 0.72) if esc_ok else Color(1.0, 0.4, 0.32))
+		var flujo: float = float(sol.get("flujo_neto", 0.0))
+		_lbl_estacion_com.text = "FLUJO: %+.0f°C/s" % flujo
+		_lbl_estacion_com.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32) if flujo > 40.0 else (Color(1.0, 0.78, 0.25) if flujo > 0.0 else Color(0.45, 0.92, 1.0)))
 	elif es_luna:
 		var altitud: float = float(tel.get("altitud", 0.0))
 		_lbl_fase_iss.text = "ALTITUD: %.1f m | GRAV 1.62" % altitud
@@ -166,7 +185,12 @@ func _refrescar_telemetria() -> void:
 		_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
 	else:
 		_lbl_temp_senal.text = "TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal]
-		_lbl_temp_senal.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
+		if es_sol and temp >= 750.0:
+			_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
+		elif es_sol and temp >= 450.0:
+			_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.78, 0.28))
+		else:
+			_lbl_temp_senal.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
 
 	var integridad := _obtener_integridad_jugador()
 	var ciencia: int = int(tel.get("ciencia_obtenida", 0))

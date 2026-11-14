@@ -62,6 +62,16 @@ func _cargar_reporte() -> void:
 			t_apagon,
 			estado_patas
 		]
+	elif GameState.mision_actual == "sol":
+		var sol: Dictionary = GameState.sol_progreso
+		var scan_pct: float = float(resumen.get("escaneo_progreso", sol.get("escaneo_progreso", 0.0)))
+		var temp_pico: float = float(resumen.get("temp_pico", sol.get("temp_pico", 20.0)))
+		var esc_ok := bool(resumen.get("escudo_frontal", sol.get("escudo_frontal", false)))
+		detalle_mision = "Escaneo Solar: %.0f%%  |  Temperatura Pico: %.0f°C  |  Escudo Frontal: %s" % [
+			scan_pct,
+			temp_pico,
+			"Equipado" if esc_ok else "Ausente"
+		]
 	else:
 		var fases_ok: int = int(resumen.get("fases_completadas", GameState.iss_progreso.get("fases_completadas", []).size()))
 		var est_masa: float = float(resumen.get("estacion_masa", GameState.iss_progreso.get("estacion_masa", 1200.0)))
@@ -106,8 +116,8 @@ func _cargar_reporte() -> void:
 			row_style.set_border_width_all(1)
 			row_style.set_content_margin_all(10)
 
-			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto or "volcó" in texto or "volcada" in texto or "rotas" in texto or "superó" in texto or "fuera de zona" in texto.to_lower() or "Apagón" in texto)
-			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto or "Sin patas" in texto or "Sin Patas" in texto or "insuficiente" in texto or "Sin Satélite" in texto or "soltado tarde" in texto or "ajustada" in texto)
+			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto or "volcó" in texto or "volcada" in texto or "rotas" in texto or "superó" in texto or "fuera de zona" in texto.to_lower() or "Apagón" in texto or "crítica" in texto or "derriti" in texto or "Sin Escudo" in texto)
+			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto or "Sin patas" in texto or "Sin Patas" in texto or "insuficiente" in texto or "Sin Satélite" in texto or "soltado tarde" in texto or "ajustada" in texto or "frágil" in texto or "Sin Radiadores" in texto)
 
 			var prefijo := "✓ "
 			var color_txt := Color(0.84, 0.96, 0.88)
