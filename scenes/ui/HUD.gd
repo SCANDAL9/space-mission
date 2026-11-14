@@ -20,6 +20,7 @@ const FLECHAS_DIR := ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
 @onready var _btn_abortar: Button = %BtnAbortar
 @onready var _panel_alerta: PanelContainer = %PanelAlerta
 @onready var _lbl_alerta: Label = %LblAlerta
+@onready var _lbl_controles_hint: Label = %ControlesHint
 
 var _alerta_tween: Tween = null
 
@@ -29,9 +30,12 @@ func _ready() -> void:
 		GameState.stats_actualizados.connect(_refrescar_telemetria)
 	if not GameState.alerta_mision.is_connected(_on_alerta_mision):
 		GameState.alerta_mision.connect(_on_alerta_mision)
+	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 	_btn_abortar.pressed.connect(_on_abortar_pressed)
 	_panel_alerta.visible = false
+	_actualizar_hints_controles()
 	_refrescar_telemetria()
 
 
@@ -42,26 +46,47 @@ func _process(_delta: float) -> void:
 func _refrescar_telemetria() -> void:
 	var tel: Dictionary = GameState.telemetria
 	var iss: Dictionary = GameState.iss_progreso
+	var luna: Dictionary = GameState.luna_progreso
+	var es_luna := GameState.mision_actual == "luna"
 
 	var vel_vec: Vector2 = tel.get("velocidad", Vector2.ZERO)
 	var rapidez: float = vel_vec.length()
-	_lbl_velocidad.text = "VEL: %.2f m/s (< 0.50)" % rapidez
 
-	if GameState.mision_actual == "iss":
+	if es_luna:
+		var patas_ok := bool(luna.get("patas_intactas", false)) and bool(luna.get("patas_equipadas", false))
+		var vel_lim: float = 5.0 if patas_ok else 2.5
+		_lbl_velocidad.text = "VEL: %.2f m/s (< %.2f)" % [rapidez, vel_lim]
+		if rapidez < vel_lim:
+			_lbl_velocidad.add_theme_color_override("font_color", Color(0.32, 0.95, 0.65))
+		elif rapidez < vel_lim + 2.0:
+			_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
+		else:
+			_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
+
+		var dist_zona: float = float(luna.get("distancia_zona", 0.0))
+		var dir_zona: Vector2 = luna.get("zona_direccion", Vector2.DOWN)
+		var flecha_zona := _flecha_para_vector(dir_zona)
+		_lbl_distancia.text = "ZONA %s %.2f m" % [flecha_zona, dist_zona]
+		_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist_zona < 3.6 else Color(0.86, 0.94, 1.0))
+	elif GameState.mision_actual == "iss":
+		_lbl_velocidad.text = "VEL: %.2f m/s (< 0.50)" % rapidez
 		if rapidez < 0.5:
 			_lbl_velocidad.add_theme_color_override("font_color", Color(0.32, 0.95, 0.65))
 		elif rapidez < 1.5:
 			_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
 		else:
 			_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
-	else:
-		_lbl_velocidad.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 
-	var dist: float = float(iss.get("distancia_puerto", 0.0))
-	var dir: Vector2 = iss.get("puerto_direccion", Vector2.RIGHT)
-	var flecha := _flecha_para_vector(dir)
-	_lbl_distancia.text = "PUERTO %s %.2f m" % [flecha, dist]
-	_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist < 2.2 else Color(0.86, 0.94, 1.0))
+		var dist: float = float(iss.get("distancia_puerto", 0.0))
+		var dir: Vector2 = iss.get("puerto_direccion", Vector2.RIGHT)
+		var flecha := _flecha_para_vector(dir)
+		_lbl_distancia.text = "PUERTO %s %.2f m" % [flecha, dist]
+		_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist < 2.2 else Color(0.86, 0.94, 1.0))
+	else:
+		_lbl_velocidad.text = "VEL: %.2f m/s" % rapidez
+		_lbl_velocidad.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+		_lbl_distancia.text = "OBJETIVO: EN RUTA"
+		_lbl_distancia.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
 
 	var comb: float = float(tel.get("combustible", 0.0))
 	var comb_max: float = maxf(1.0, float(tel.get("combustible_max", 100.0)))
@@ -79,13 +104,21 @@ func _refrescar_telemetria() -> void:
 	_bar_energia.value = clampf(eng, 0.0, eng_max)
 	_bar_energia.modulate = Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.32, 0.88, 1.0)
 
-	var fase_idx: int = clampi(int(iss.get("fase_actual", 0)), 0, FASES_NOMBRES.size() - 1)
-	var fase_mostrar := mini(fase_idx + 1, 3)
-	_lbl_fase_iss.text = "FASE ISS: %d/3 (%s)" % [fase_mostrar, FASES_NOMBRES[fase_idx]]
+	if es_luna:
+		var altitud: float = float(tel.get("altitud", 0.0))
+		_lbl_fase_iss.text = "ALTITUD: %.1f m | GRAV 1.62" % altitud
+		var patas_eq := bool(luna.get("patas_equipadas", false))
+		var patas_int := bool(luna.get("patas_intactas", false))
+		var estado_patas := "OK" if (patas_eq and patas_int) else ("ROTAS" if patas_eq else "SIN PATAS")
+		_lbl_estacion_com.text = "PATAS: %s" % estado_patas
+	else:
+		var fase_idx: int = clampi(int(iss.get("fase_actual", 0)), 0, FASES_NOMBRES.size() - 1)
+		var fase_mostrar := mini(fase_idx + 1, 3)
+		_lbl_fase_iss.text = "FASE ISS: %d/3 (%s)" % [fase_mostrar, FASES_NOMBRES[fase_idx]]
 
-	var est_com: Vector2 = iss.get("estacion_centro_masa", Vector2.ZERO)
-	var est_masa: float = float(iss.get("estacion_masa", 1200.0))
-	_lbl_estacion_com.text = "ISS %.0fkg | CoM (%.2f, %.2f)" % [est_masa, est_com.x, est_com.y]
+		var est_com: Vector2 = iss.get("estacion_centro_masa", Vector2.ZERO)
+		var est_masa: float = float(iss.get("estacion_masa", 1200.0))
+		_lbl_estacion_com.text = "ISS %.0fkg | CoM (%.2f, %.2f)" % [est_masa, est_com.x, est_com.y]
 
 	var temp: float = float(tel.get("temperatura", 20.0))
 	var senal: float = float(tel.get("senal_tierra", 100.0))
@@ -97,8 +130,24 @@ func _refrescar_telemetria() -> void:
 	_lbl_ciencia_casco.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if integridad < 50.0 else Color(0.9, 0.96, 1.0))
 
 	var modo_fino: bool = bool(iss.get("modo_fino_activo", false))
-	_lbl_modo_fino.text = "RCS FINO [Shift]: %s" % ("ON" if modo_fino else "OFF")
+	var hay_mando := not Input.get_connected_joypads().is_empty()
+	var etiqueta_fino := "Shift / □" if hay_mando else "Shift"
+	_lbl_modo_fino.text = "RCS FINO [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"]
 	_lbl_modo_fino.add_theme_color_override("font_color", Color(0.32, 0.95, 0.72) if modo_fino else Color(0.76, 0.82, 0.9))
+
+
+func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
+	_actualizar_hints_controles()
+	_refrescar_telemetria()
+
+
+func _actualizar_hints_controles() -> void:
+	if _lbl_controles_hint == null:
+		return
+	if Input.get_connected_joypads().is_empty():
+		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino (< 0.5 m/s)  |  Espacio: Freno  |  C: Cámara"
+	else:
+		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara"
 
 
 func _flecha_para_vector(v: Vector2) -> String:

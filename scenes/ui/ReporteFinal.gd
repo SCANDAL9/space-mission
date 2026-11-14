@@ -33,14 +33,34 @@ func _cargar_reporte() -> void:
 
 	_lbl_motivo.text = str(resumen.get("motivo", "Evaluación completada."))
 
-	var fases_ok: int = int(resumen.get("fases_completadas", GameState.iss_progreso.get("fases_completadas", []).size()))
-	var est_masa: float = float(resumen.get("estacion_masa", GameState.iss_progreso.get("estacion_masa", 1200.0)))
-	var est_com: Vector2 = resumen.get("estacion_centro_masa", GameState.iss_progreso.get("estacion_centro_masa", Vector2.ZERO))
+	var detalle_mision := ""
+	if GameState.mision_actual == "luna":
+		var luna: Dictionary = GameState.luna_progreso
+		var vel_alunizaje: float = float(resumen.get("velocidad_alunizaje", luna.get("velocidad_impacto_final", 0.0)))
+		var patas_eq := bool(luna.get("patas_equipadas", false))
+		var patas_int := bool(resumen.get("patas_intactas", luna.get("patas_intactas", false)))
+		var estado_patas := "Intactas" if (patas_eq and patas_int) else ("Rotas en impacto" if patas_eq else "No equipadas")
+		var en_plat := bool(resumen.get("en_plataforma", false))
+		detalle_mision = "Velocidad de Alunizaje: %.2f m/s  |  Estado Patas: %s  |  Plataforma: %s" % [
+			vel_alunizaje,
+			estado_patas,
+			"En zona segura" if en_plat else "Fuera de zona / Sin contacto"
+		]
+	else:
+		var fases_ok: int = int(resumen.get("fases_completadas", GameState.iss_progreso.get("fases_completadas", []).size()))
+		var est_masa: float = float(resumen.get("estacion_masa", GameState.iss_progreso.get("estacion_masa", 1200.0)))
+		var est_com: Vector2 = resumen.get("estacion_centro_masa", GameState.iss_progreso.get("estacion_centro_masa", Vector2.ZERO))
+		detalle_mision = "Fases ISS Completadas: %d/3  |  Estación Final: %.0f kg | CoM: (%.2f, %.2f)" % [
+			fases_ok,
+			est_masa,
+			est_com.x,
+			est_com.y
+		]
 
 	_lbl_metricas.text = (
 		"Costo Nave: $%d  |  Masa Nave: %.0f kg  |  Ciencia Obtenida: %d\n"
 		+ "Combustible Restante: %.1f / %.1f  |  Energía Restante: %.1f / %.1f\n"
-		+ "Fases ISS Completadas: %d/3  |  Estación Final: %.0f kg | CoM: (%.2f, %.2f)"
+		+ "%s"
 	) % [
 		int(tel.get("costo_total", 0)),
 		float(tel.get("masa_total", 0.0)),
@@ -49,10 +69,7 @@ func _cargar_reporte() -> void:
 		float(tel.get("combustible_max", 0.0)),
 		float(tel.get("energia", 0.0)),
 		float(tel.get("energia_max", 0.0)),
-		fases_ok,
-		est_masa,
-		est_com.x,
-		est_com.y
+		detalle_mision
 	]
 
 	for child in _log_vbox.get_children():
@@ -73,8 +90,8 @@ func _cargar_reporte() -> void:
 			row_style.set_border_width_all(1)
 			row_style.set_content_margin_all(10)
 
-			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto)
-			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto)
+			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto or "volcó" in texto or "volcada" in texto or "rotas" in texto or "superó" in texto or "fuera de zona" in texto.to_lower())
+			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto or "Sin patas" in texto or "insuficiente" in texto)
 
 			var prefijo := "✓ "
 			var color_txt := Color(0.84, 0.96, 0.88)
