@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/nave/NaveJugador.gd" id="1_nave"]
+[ext_resource type="Script" path="res://scenes/nave/ControlVuelo.gd" id="2_ctrl"]
+[ext_resource type="Script" path="res://scenes/nave/SistemaDanos.gd" id="3_danos"]
+
+[node name="NaveJugador" type="RigidBody3D"]
+axis_lock_linear_z = true
+axis_lock_angular_x = true
+axis_lock_angular_y = true
+mass = 1000.0
+gravity_scale = 0.0
+center_of_mass_mode = 1
+contact_monitor = true
+max_contacts_reported = 4
+linear_damp = 0.04
+angular_damp = 0.35
+script = ExtResource("1_nave")
+
+[node name="PiezasVisuales" type="Node3D" parent="."]
+
+[node name="ThrusterFX" type="Node3D" parent="."]
+
+[node name="PlumaPrincipal" type="MeshInstance3D" parent="ThrusterFX"]
+visible = false
+
+[node name="TrayectoriaLine" type="MeshInstance3D" parent="."]
+
+[node name="CameraPivot" type="Node3D" parent="."]
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 1.1, 13.5)
+current = true
+fov = 50.0
+far = 250.0
+
+[node name="ControlVuelo" type="Node" parent="."]
+script = ExtResource("2_ctrl")
+
+[node name="SistemaDanos" type="Node" parent="."]
+script = ExtResource("3_danos")

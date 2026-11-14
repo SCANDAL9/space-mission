@@ -1,0 +1,222 @@
+extends Node
+
+## Propulsion, RCS fine maneuvers, resource consumption, asymmetric CoM torque,
+## and trajectory predictor for NaveJugador.
+
+const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+
+const TRAJECTORY_POINTS: int = 18
+const TRAJECTORY_STEP_SEC: float = 0.22
+const FINE_THRUST_FACTOR: float = 0.28
+const FINE_ROT_FACTOR: float = 0.38
+
+var _nave: RigidBody3D = null
+var _empuje_principal: float = 300.0
+var _empuje_rcs: float = 180.0
+var _consumo_comb_por_seg: float = 2.0
+var _consumo_energia_motor: float = 2.0
+var _generacion_solar_por_seg: float = 0.0
+var _tiene_rcs_fino: bool = false
+var _com_offset: Vector2 = Vector2.ZERO
+
+var modo_fino_activo: bool = false
+var _sin_combustible_reportado: bool = false
+var _sin_energia_reportado: bool = false
+var _trayectoria_mesh: ImmediateMesh = null
+var _trayectoria_node: MeshInstance3D = null
+
+
+func configurar_propulsion(nave: RigidBody3D) -> void:
+	_nave = nave
+	_leer_capacidades_de_gamestate()
+	_preparar_linea_trayectoria()
+
+
+func _leer_capacidades_de_gamestate() -> void:
+	var empuje_motores: float = 0.0
+	var empuje_fino_acum: float = 0.0
+	var consumo_comb: float = 0.0
+	var energia_neta: float = 0.0
+	_tiene_rcs_fino = false
+
+	for item in GameState.piezas_instaladas:
+		var id_pieza := str(item.get("id_pieza", ""))
+		if not GameState.catalogo_piezas.has(id_pieza):
+			continue
+		var datos: Dictionary = GameState.catalogo_piezas[id_pieza]
+		var tipo := str(datos.get("tipo", ""))
+		var e_val := float(datos.get("energia", 0.0))
+
+		if e_val > 0.0:
+			energia_neta += e_val * 0.25 # Generación solar por segundo
+
+		if tipo == "motor":
+			empuje_motores += float(datos.get("empuje", 0.0))
+			consumo_comb += float(datos.get("consumo_comb", 2.0))
+			if e_val < 0.0:
+				_consumo_energia_motor += absf(e_val) * 0.25
+			if bool(datos.get("es_rcs_fino", false)):
+				_tiene_rcs_fino = true
+				empuje_fino_acum += float(datos.get("empuje_fino", 90.0))
+
+	_empuje_principal = maxf(240.0, empuje_motores * 2.2)
+	_empuje_rcs = maxf(180.0, empuje_fino_acum * 2.8 if _tiene_rcs_fino else empuje_motores * 0.55)
+	_consumo_comb_por_seg = maxf(0.8, consumo_comb * 0.35)
+	_generacion_solar_por_seg = energia_neta
+	_com_offset = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)
+
+	# Activar modo fino automáticamente en ISS si tiene RCS fino
+	modo_fino_activo = (GameState.mision_actual == "iss" and _tiene_rcs_fino)
+	GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
+
+
+func _preparar_linea_trayectoria() -> void:
+	if _nave == null:
+		return
+	_trayectoria_node = _nave.get_node_or_null("TrayectoriaLine") as MeshInstance3D
+	if _trayectoria_node == null:
+		return
+	_trayectoria_mesh = ImmediateMesh.new()
+	_trayectoria_node.mesh = _trayectoria_mesh
+	_trayectoria_node.material_override = PartMeshFactoryScript.make_material(
+		Color(0.35, 0.9, 1.0, 0.8),
+		0.0,
+		1.0,
+		Color(0.25, 0.85, 1.0),
+		1.2
+	)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_fine_rcs"):
+		modo_fino_activo = not modo_fino_activo
+		GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
+		var estado_str := "ACTIVADO" if modo_fino_activo else "DESACTIVADO"
+		GameState.emitir_alerta("Modo RCS Fino %s." % estado_str, "info")
+		GameState.stats_actualizados.emit()
+
+
+func _physics_process(delta: float) -> void:
+	if _nave == null:
+		return
+
+	# Recarga solar pasiva
+	var energia_actual: float = float(GameState.telemetria.get("energia", 0.0))
+	var energia_max: float = float(GameState.telemetria.get("energia_max", 100.0))
+	if _generacion_solar_por_seg > 0.0 and energia_actual < energia_max:
+		energia_actual = minf(energia_max, energia_actual + _generacion_solar_por_seg * delta)
+		GameState.telemetria["energia"] = energia_actual
+
+	var comb_actual: float = float(GameState.telemetria.get("combustible", 0.0))
+
+	var in_main := Input.get_action_strength("thrust_main")
+	var in_rev := Input.get_action_strength("thrust_reverse")
+	var in_left := Input.get_action_strength("rcs_left")
+	var in_right := Input.get_action_strength("rcs_right")
+	var in_rot_l := Input.get_action_strength("rotate_left")
+	var in_rot_r := Input.get_action_strength("rotate_right")
+	var braking := Input.is_action_pressed("action_primary")
+
+	var hay_demanda_empuje: bool = (in_main > 0.05 or in_rev > 0.05 or in_left > 0.05 or in_right > 0.05 or in_rot_l > 0.05 or in_rot_r > 0.05 or (braking and _nave.linear_velocity.length() > 0.02))
+
+	var escala_empuje: float = 1.0
+	var escala_rot: float = 1.0
+	if modo_fino_activo:
+		escala_empuje = FINE_THRUST_FACTOR if _tiene_rcs_fino else 0.45
+		escala_rot = FINE_ROT_FACTOR
+
+	var puede_propulsar: bool = true
+	if hay_demanda_empuje and comb_actual <= 0.0:
+		puede_propulsar = false
+		if not _sin_combustible_reportado:
+			_sin_combustible_reportado = true
+			GameState.emitir_alerta("¡Sin combustible! Propulsores principales fuera de línea.", "danger")
+			GameState.registrar_decision("La nave agotó su combustible durante las maniobras orbitales (faltaron tanques o exceso de aceleración).")
+
+	if hay_demanda_empuje and energia_actual <= 0.0:
+		puede_propulsar = false
+		if not _sin_energia_reportado:
+			_sin_energia_reportado = true
+			GameState.emitir_alerta("¡Batería agotada! Sin energía para control de vuelo.", "danger")
+			GameState.registrar_decision("La nave se quedó sin energía eléctrica en vuelo (faltaron paneles solares o baterías).")
+
+	var empujando_principal: bool = false
+	if puede_propulsar and hay_demanda_empuje:
+		var local_up := _nave.global_transform.basis.y
+		local_up.z = 0.0
+		local_up = local_up.normalized()
+
+		var local_right := _nave.global_transform.basis.x
+		local_right.z = 0.0
+		local_right = local_right.normalized()
+
+		var fuerza_total := Vector3.ZERO
+		if in_main > 0.05:
+			fuerza_total += local_up * (_empuje_principal * escala_empuje * in_main)
+			empujando_principal = true
+		if in_rev > 0.05:
+			fuerza_total -= local_up * (_empuje_rcs * escala_empuje * in_rev)
+		if in_right > 0.05:
+			fuerza_total += local_right * (_empuje_rcs * escala_empuje * in_right)
+		if in_left > 0.05:
+			fuerza_total -= local_right * (_empuje_rcs * escala_empuje * in_left)
+
+		if braking:
+			var vel := Vector3(_nave.linear_velocity.x, _nave.linear_velocity.y, 0.0)
+			if vel.length() > 0.01:
+				fuerza_total += -vel.normalized() * minf(_empuje_rcs * 1.4, vel.length() * _nave.mass * 3.0)
+			_nave.angular_velocity.z = lerpf(_nave.angular_velocity.z, 0.0, clampf(delta * 4.5, 0.0, 1.0))
+
+		if fuerza_total.length() > 0.0:
+			_nave.apply_central_force(fuerza_total)
+
+		# Par de giro realista si el Centro de Masa está desplazado en el Hangar
+		if absf(_com_offset.x) > 0.05 and absf(in_main - in_rev) > 0.05:
+			var torque_asimetria: float = -_com_offset.x * (_empuje_principal * escala_empuje) * (in_main - in_rev) * 0.65
+			_nave.apply_torque(Vector3(0.0, 0.0, torque_asimetria))
+
+		# Rotación manual RCS (Q/E)
+		var rot_input := in_rot_l - in_rot_r
+		if absf(rot_input) > 0.05:
+			var torque_rcs := rot_input * (_nave.mass * 1.35 * escala_rot)
+			_nave.apply_torque(Vector3(0.0, 0.0, torque_rcs))
+
+		# Consumo de combustible y energía proporcional al uso
+		var factor_consumo := 0.35 if modo_fino_activo else 1.0
+		comb_actual = maxf(0.0, comb_actual - _consumo_comb_por_seg * factor_consumo * delta)
+		GameState.telemetria["combustible"] = comb_actual
+
+		var gasto_energia := (1.2 + _consumo_energia_motor) * factor_consumo * delta
+		energia_actual = maxf(0.0, energia_actual - gasto_energia)
+		GameState.telemetria["energia"] = energia_actual
+
+	if _nave.has_method("set_pluma_activa"):
+		_nave.set_pluma_activa(empujando_principal and puede_propulsar, modo_fino_activo)
+
+	GameState.telemetria["velocidad"] = Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
+	_actualizar_linea_trayectoria()
+
+
+func _actualizar_linea_trayectoria() -> void:
+	if _trayectoria_mesh == null or _trayectoria_node == null or _nave == null:
+		return
+	_trayectoria_mesh.clear_surfaces()
+
+	var vel := _nave.linear_velocity
+	vel.z = 0.0
+	if vel.length() < 0.08:
+		return
+
+	# Counter-rotate trajectory node so world-space velocity line stays accurate
+	_trayectoria_node.global_rotation = Vector3.ZERO
+	_trayectoria_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+	var grav_y := -float(GameState.obtener_config_mision_actual().get("gravedad", 0.0)) * _nave.gravity_scale
+	for i in range(TRAJECTORY_POINTS):
+		var t := float(i) * TRAJECTORY_STEP_SEC
+		var p := Vector3(
+			vel.x * t,
+			vel.y * t + 0.5 * grav_y * t * t,
+			0.0
+		)
+		_trayectoria_mesh.surface_add_vertex(p)
+	_trayectoria_mesh.surface_end()
