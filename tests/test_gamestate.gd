@@ -26,8 +26,8 @@ func _init() -> void:
 	_check(gs.has_signal("alerta_mision"), "Falta señal alerta_mision")
 	_check(gs.has_signal("mision_finalizada"), "Falta señal mision_finalizada")
 
-	# Verificar catálogo base y módulos ISS
-	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "espectrometro", "satelite_rep", "rcs_fino", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
+	# Verificar catálogo base, módulos ISS y patas de aterrizaje Luna
+	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "espectrometro", "satelite_rep", "rcs_fino", "patas_aterrizaje", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
 		_check(gs.catalogo_piezas.has(req_id), "Falta pieza %s en catalogo_piezas" % req_id)
 
 	# Verificar telemetría requerida
@@ -55,19 +55,35 @@ func _init() -> void:
 	var stats_preset: Dictionary = gs.calcular_estadisticas_nave()
 	_check(stats_preset["es_valida"] == true, "Preset ISS debe ser válido")
 
+	# Verificar configuración y preset Misión 1 (Luna)
+	gs.configurar_mision("luna")
+	_check(gs.mision_actual == "luna", "mision_actual debe ser 'luna'")
+	_check(gs.presupuesto_max == 10000, "presupuesto_max Luna debe ser 10000")
+	_check(is_equal_approx(gs.masa_maxima, 2500.0), "masa_maxima Luna debe ser 2500.0")
+	gs.cargar_preset_luna()
+	var stats_luna: Dictionary = gs.preparar_vuelo()
+	_check(stats_luna["es_valida"] == true, "Preset Luna debe ser válido: %s" % str(stats_luna["errores"]))
+	_check(bool(stats_luna["tiene_patas"]) and int(stats_luna["patas_count"]) >= 2, "Preset Luna debe incluir al menos 2 patas_aterrizaje")
+	_check(float(stats_luna["twr_mision"]) > 1.0, "Preset Luna debe tener TWR lunar > 1.0")
+	_check(bool(gs.luna_progreso["patas_equipadas"]) and bool(gs.luna_progreso["patas_intactas"]), "preparar_vuelo Luna debe activar luna_progreso")
+
 	# Verificar presupuesto excedido
 	for pos in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, -1)]:
 		gs.piezas_instaladas.append({"id_pieza": "satelite_rep", "grid_pos": pos})
 	var stats_over: Dictionary = gs.calcular_estadisticas_nave()
 	_check(stats_over["es_valida"] == false, "Exceder presupuesto/masa debe invalidar diseño")
 
-	# Verificar PartMeshFactory
+	# Verificar PartMeshFactory (ISS + patas Luna)
 	var factory_script: GDScript = load("res://assets/PartMeshFactory.gd")
 	_check(factory_script != null, "PartMeshFactory.gd debe cargar sin errores")
 	var sample_visual: Node3D = factory_script.create_part_visual("modulo_iss_energia")
 	_check(sample_visual != null and sample_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D")
 	if sample_visual != null:
 		sample_visual.free()
+	var patas_visual: Node3D = factory_script.create_part_visual("patas_aterrizaje")
+	_check(patas_visual != null and patas_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para patas_aterrizaje")
+	if patas_visual != null:
+		patas_visual.free()
 	gs.free()
 
 	if _failures > 0:
