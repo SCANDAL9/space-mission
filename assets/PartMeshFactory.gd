@@ -209,6 +209,37 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			beacon.material_override = make_material(Color(0.3, 0.95, 0.65), 0.2, 0.2, Color(0.2, 0.95, 0.6), 1.1)
 			root.add_child(beacon)
 
+		"patas_aterrizaje":
+			var strut := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.09
+			cyl.bottom_radius = 0.12
+			cyl.height = 0.72
+			strut.mesh = cyl
+			strut.position = Vector3(0.0, 0.02, 0.0)
+			strut.material_override = make_material(Color(0.76, 0.78, 0.82), 0.8, 0.3)
+			root.add_child(strut)
+
+			var piston := MeshInstance3D.new()
+			var p_cyl := CylinderMesh.new()
+			p_cyl.top_radius = 0.14
+			p_cyl.bottom_radius = 0.14
+			p_cyl.height = 0.26
+			piston.mesh = p_cyl
+			piston.position = Vector3(0.0, 0.2, 0.0)
+			piston.material_override = make_material(Color(0.88, 0.68, 0.2), 0.7, 0.35)
+			root.add_child(piston)
+
+			var footpad := MeshInstance3D.new()
+			var pad := CylinderMesh.new()
+			pad.top_radius = 0.24
+			pad.bottom_radius = 0.34
+			pad.height = 0.1
+			footpad.mesh = pad
+			footpad.position = Vector3(0.0, -0.35, 0.0)
+			footpad.material_override = make_material(Color(0.38, 0.42, 0.48), 0.85, 0.4)
+			root.add_child(footpad)
+
 		_:
 			var fallback := MeshInstance3D.new()
 			var box := BoxMesh.new()

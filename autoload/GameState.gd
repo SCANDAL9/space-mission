@@ -21,9 +21,10 @@ const MISIONES_CONFIG: Dictionary = {
 		"presupuesto_max": 10000,
 		"masa_maxima": 2500.0,
 		"gravedad": 1.62,
-		"descripcion": "Equilibra empuje, combustible y descenso suave (< 5 m/s) sin atmósfera.",
-		"escena": "",
-		"habilitada": false
+		"velocidad_aterrizaje_max": 5.0,
+		"descripcion": "Equilibra empuje, combustible y patas de aterrizaje resistentes para descender a < 5.0 m/s sin atmósfera.",
+		"escena": "res://scenes/misiones/MisionLuna.tscn",
+		"habilitada": true
 	},
 	"lado_oscuro": {
 		"numero": 2,
@@ -214,6 +215,16 @@ var catalogo_piezas: Dictionary = {
 		"energia": -15.0,
 		"ciencia": 80,
 		"descripcion": "Laboratorio de microgravedad para experimentos científicos."
+	},
+	"patas_aterrizaje": {
+		"nombre": "Patas de Aterrizaje",
+		"tipo": "aterrizaje",
+		"costo": 900,
+		"masa": 220.0,
+		"amortiguacion": 5.0,
+		"energia": 0.0,
+		"ciencia": 10,
+		"descripcion": "Tren telescópico que absorbe impactos verticales hasta 5.0 m/s en superficie."
 	}
 }
 
@@ -250,6 +261,15 @@ var iss_progreso: Dictionary = {
 	"velocidad_relativa": 0.0,
 	"puerto_direccion": Vector2.RIGHT
 }
+var luna_progreso: Dictionary = {
+	"zona_objetivo": Vector2.ZERO,
+	"distancia_zona": 0.0,
+	"zona_direccion": Vector2.DOWN,
+	"patas_equipadas": false,
+	"patas_intactas": true,
+	"velocidad_impacto_final": 0.0,
+	"aterrizado": false
+}
 
 
 func _ready() -> void:
@@ -282,6 +302,18 @@ func cargar_preset_iss() -> void:
 	])
 
 
+func cargar_preset_luna() -> void:
+	establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(0, 1)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(-1, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(1, -1)},
+		{"id_pieza": "panel_solar", "grid_pos": Vector2i(-1, 0)},
+		{"id_pieza": "bateria_li", "grid_pos": Vector2i(1, 0)}
+	])
+
+
 func establecer_piezas(nuevas: Array) -> void:
 	piezas_instaladas.clear()
 	for item in nuevas:
@@ -302,6 +334,7 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 	var tiene_nucleo: bool = false
 	var tiene_motor: bool = false
 	var tiene_rcs_fino: bool = false
+	var patas_count: int = 0
 	var modulos_iss: Array[String] = []
 	var errores: Array[String] = []
 
@@ -329,10 +362,18 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 			tiene_motor = true
 			if bool(datos.get("es_rcs_fino", false)):
 				tiene_rcs_fino = true
+		elif tipo == "aterrizaje":
+			patas_count += 1
 		elif tipo == "modulo_iss":
 			var fase: String = str(datos.get("fase_iss", ""))
 			if fase != "" and not modulos_iss.has(fase):
 				modulos_iss.append(fase)
+
+	var tiene_patas: bool = patas_count > 0
+	var grav_actual: float = float(obtener_config_mision_actual().get("gravedad", 0.0))
+	var twr_mision: float = 0.0
+	if grav_actual > 0.0 and masa_total > 0.0:
+		twr_mision = (empuje_total * 4.8) / (masa_total * grav_actual)
 
 	var centro_masa_offset := Vector2.ZERO
 	if masa_total > 0.0:
@@ -363,6 +404,9 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		"tiene_nucleo": tiene_nucleo,
 		"tiene_motor": tiene_motor,
 		"tiene_rcs_fino": tiene_rcs_fino,
+		"tiene_patas": tiene_patas,
+		"patas_count": patas_count,
+		"twr_mision": twr_mision,
 		"modulos_iss": modulos_iss,
 		"errores": errores,
 		"es_valida": errores.is_empty()
@@ -401,6 +445,15 @@ func preparar_vuelo() -> Dictionary:
 		"velocidad_relativa": 0.0,
 		"puerto_direccion": Vector2.RIGHT
 	}
+	luna_progreso = {
+		"zona_objetivo": Vector2.ZERO,
+		"distancia_zona": 0.0,
+		"zona_direccion": Vector2.DOWN,
+		"patas_equipadas": bool(resumen.get("tiene_patas", false)),
+		"patas_intactas": bool(resumen.get("tiene_patas", false)),
+		"velocidad_impacto_final": 0.0,
+		"aterrizado": false
+	}
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
 	if com.length() >= 0.2:
@@ -410,6 +463,15 @@ func preparar_vuelo() -> Dictionary:
 
 	if not bool(resumen["tiene_rcs_fino"]) and mision_actual == "iss":
 		registrar_decision("Sin Propulsores RCS Finos en misión ISS: las maniobras de precisión < 0.5 m/s serán más difíciles.")
+
+	if mision_actual == "luna":
+		if not bool(resumen.get("tiene_patas", false)):
+			registrar_decision("Sin Patas de Aterrizaje en Misión Lunar: el umbral de impacto seguro baja a 2.5 m/s.")
+		var twr: float = float(resumen.get("twr_mision", 0.0))
+		if twr < 1.05:
+			registrar_decision("Empuje insuficiente para gravedad lunar (TWR %.2f < 1.05): la nave no podrá frenar el descenso." % twr)
+		else:
+			registrar_decision("Relación Empuje/Peso lunar adecuada (TWR %.2f): capacidad de frenado confirmada." % twr)
 
 	if float(resumen["balance_energetico"]) < 0.0:
 		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))
