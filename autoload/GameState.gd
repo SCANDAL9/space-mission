@@ -11,9 +11,22 @@ signal alerta_mision(mensaje: String, tipo: String) # tipo: "info", "warning", "
 signal mision_finalizada(exito: bool, resumen: Dictionary)
 signal idioma_cambiado(nuevo_idioma: String)
 signal modo_piloto_cambiado(nuevo_modo: String)
+signal settings_cambiados
 
 var idioma: String = "es" # "es" o "en"
 var modo_piloto: String = "manual" # "manual" o "auto"
+var settings: Dictionary = {
+	"volumen_master": 0.85,
+	"volumen_sfx": 0.90,
+	"vibracion": true,
+	"escala_hud": 1.0,
+	"camara_invertida": false,
+	"reducir_movimiento": false
+}
+var historial_rangos: Dictionary = {}
+var ciencia_acumulada: int = 0
+const SETTINGS_PATH := "user://settings.cfg"
+const BLUEPRINTS_PATH := "user://blueprints.json"
 
 const SCENE_SELECTOR := "res://scenes/ui/SelectorMision.tscn"
 const SCENE_HANGAR := "res://scenes/hangar/Hangar3D.tscn"
@@ -358,7 +371,13 @@ var marte_progreso: Dictionary = {
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		cargar_settings()
 	configurar_mision("iss")
+
+
+func seleccionar_mision(id_mision: String) -> void:
+	configurar_mision(id_mision)
 
 
 func configurar_mision(id_mision: String) -> void:
@@ -407,6 +426,8 @@ func establecer_idioma(nuevo_idioma: String) -> void:
 	if idioma == limpio:
 		return
 	idioma = limpio
+	if DisplayServer.get_name() != "headless":
+		guardar_settings()
 	idioma_cambiado.emit(idioma)
 	stats_actualizados.emit()
 
@@ -680,7 +701,10 @@ func preparar_vuelo() -> Dictionary:
 	telemetria["velocidad"] = Vector2.ZERO
 	telemetria["altitud"] = 0.0
 	telemetria["ciencia_obtenida"] = 0
+	telemetria["tiempo_mision_seg"] = 0.0
+	telemetria["sas_activo"] = false
 	telemetria["decisiones_log"] = []
+	telemetria["decisiones_estructuradas"] = []
 	ultimo_resumen = {}
 	iss_progreso = {
 		"fase_actual": 0,
@@ -859,7 +883,7 @@ func preparar_vuelo() -> Dictionary:
 	return resumen
 
 
-func registrar_decision(evento: String) -> void:
+func registrar_decision(evento: String, severidad: String = "", fase: String = "") -> void:
 	if evento.strip_edges() == "":
 		return
 	var log_actual: Array = telemetria.get("decisiones_log", [])
@@ -867,6 +891,24 @@ func registrar_decision(evento: String) -> void:
 		return
 	log_actual.append(evento)
 	telemetria["decisiones_log"] = log_actual
+
+	var sev := severidad
+	if sev == "":
+		var low := evento.to_lower()
+		if low.find("sin ") >= 0 or low.find("no ") >= 0 or low.find("fallo") >= 0 or low.find("crítico") >= 0 or low.find("critical") >= 0 or low.find("insufficient") >= 0 or low.find("insuficiente") >= 0 or low.find("peligros") >= 0 or low.find("apagón") >= 0 or low.find("blackout") >= 0:
+			sev = "warn" if (low.find("fallo") < 0 and low.find("critical") < 0 and low.find("crítico") < 0) else "crit"
+		else:
+			sev = "ok"
+	var tree := get_tree() if is_inside_tree() else null
+	var ph := fase if fase != "" else ("hangar" if (tree == null or tree.current_scene == null or tree.current_scene.name.find("Hangar") >= 0) else "vuelo")
+	var est_log: Array = telemetria.get("decisiones_estructuradas", [])
+	est_log.append({
+		"texto": evento,
+		"severidad": sev,
+		"fase": ph,
+		"tiempo": float(telemetria.get("tiempo_mision_seg", 0.0))
+	})
+	telemetria["decisiones_estructuradas"] = est_log
 	stats_actualizados.emit()
 
 
@@ -874,11 +916,124 @@ func emitir_alerta(mensaje: String, tipo: String = "info") -> void:
 	alerta_mision.emit(mensaje, tipo)
 
 
+func calcular_rango(exito: bool, resumen: Dictionary) -> String:
+	if not exito:
+		return "F"
+	var casco := float(resumen.get("casco", telemetria.get("casco", 100.0)))
+	var comb_max := maxf(1.0, float(resumen.get("combustible_max", telemetria.get("combustible_max", 100.0))))
+	var comb_rem := float(resumen.get("combustible_restante", telemetria.get("combustible_actual", 0.0)))
+	var sci := int(resumen.get("ciencia_obtenida", telemetria.get("ciencia_obtenida", 0)))
+	var score := casco * 0.55 + (comb_rem / comb_max) * 30.0 + minf(25.0, float(sci) * 0.12)
+	if casco >= 95.0 and score >= 82.0:
+		return "S"
+	if score >= 68.0:
+		return "A"
+	if score >= 50.0:
+		return "B"
+	return "C"
+
+
 func finalizar_mision(exito: bool, resumen: Dictionary) -> void:
 	var resumen_completo: Dictionary = resumen.duplicate(true)
 	resumen_completo["exito"] = exito
 	resumen_completo["mision"] = mision_actual
 	resumen_completo["decisiones_log"] = telemetria.get("decisiones_log", []).duplicate()
+	resumen_completo["decisiones_estructuradas"] = telemetria.get("decisiones_estructuradas", []).duplicate(true)
 	resumen_completo["ciencia_obtenida"] = telemetria.get("ciencia_obtenida", 0)
+	resumen_completo["tiempo_mision_seg"] = float(telemetria.get("tiempo_mision_seg", 0.0))
+	resumen_completo["temp_pico"] = float(resumen.get("temp_pico", sol_progreso.get("temp_pico", marte_progreso.get("temp_pico", telemetria.get("temperatura", 20.0)))))
+	var rango := calcular_rango(exito, resumen_completo)
+	resumen_completo["rango"] = rango
+	if exito:
+		ciencia_acumulada += int(resumen_completo["ciencia_obtenida"])
+		var prev: String = str(historial_rangos.get(mision_actual, ""))
+		var order := {"": 0, "F": 0, "C": 1, "B": 2, "A": 3, "S": 4}
+		if order.get(rango, 0) > order.get(prev, 0):
+			historial_rangos[mision_actual] = rango
 	ultimo_resumen = resumen_completo
 	mision_finalizada.emit(exito, resumen_completo)
+
+
+func cargar_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	for k in settings.keys():
+		if cfg.has_section_key("ui_ux", str(k)):
+			settings[k] = cfg.get_value("ui_ux", str(k), settings[k])
+	idioma = str(cfg.get_value("ui_ux", "idioma", idioma))
+
+
+func guardar_settings() -> void:
+	var cfg := ConfigFile.new()
+	for k in settings.keys():
+		cfg.set_value("ui_ux", str(k), settings[k])
+	cfg.set_value("ui_ux", "idioma", idioma)
+	cfg.save(SETTINGS_PATH)
+
+
+func actualizar_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	guardar_settings()
+	settings_cambiados.emit()
+
+
+func guardar_blueprint_mision(nombre_slot: String = "custom") -> bool:
+	var all_bp: Dictionary = {}
+	if FileAccess.file_exists(BLUEPRINTS_PATH):
+		var raw := FileAccess.get_file_as_string(BLUEPRINTS_PATH)
+		var parsed: Variant = JSON.parse_string(raw)
+		if parsed is Dictionary:
+			all_bp = parsed
+	var serialized: Array = []
+	for p in piezas_instaladas:
+		var gp: Vector2i = p.get("grid_pos", Vector2i.ZERO)
+		serialized.append({"id_pieza": str(p.get("id_pieza", "")), "x": gp.x, "y": gp.y})
+	all_bp["%s_%s" % [mision_actual, nombre_slot]] = serialized
+	var f := FileAccess.open(BLUEPRINTS_PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(all_bp))
+	return true
+
+
+func cargar_blueprint_mision(nombre_slot: String = "custom") -> bool:
+	if not FileAccess.file_exists(BLUEPRINTS_PATH):
+		return false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(BLUEPRINTS_PATH))
+	if not (parsed is Dictionary):
+		return false
+	var key := "%s_%s" % [mision_actual, nombre_slot]
+	if not parsed.has(key):
+		return false
+	var lista: Array = []
+	for item in parsed[key]:
+		if item is Dictionary:
+			lista.append({
+				"id_pieza": str(item.get("id_pieza", "")),
+				"grid_pos": Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
+			})
+	if lista.is_empty():
+		return false
+	establecer_piezas(lista)
+	return true
+
+
+func obtener_deltav_estimado() -> float:
+	var s: Dictionary = telemetria.get("stats_hangar", {})
+	var empuje := float(s.get("empuje_total", 0.0))
+	var fuel := float(s.get("combustible_max", 0.0))
+	var mass := maxf(100.0, float(s.get("masa_total", 100.0)))
+	if empuje <= 0.0 or fuel <= 0.0:
+		return 0.0
+	var wet := mass + fuel * 1.4
+	return (empuje / maxf(10.0, mass)) * 18.5 * log(wet / mass)
+
+
+func obtener_siguiente_mision(id_actual: String = "") -> String:
+	var cur := id_actual if id_actual != "" else mision_actual
+	var orden := ["luna", "lado_oscuro", "sol", "marte", "iss"]
+	var idx := orden.find(cur)
+	if idx >= 0 and idx + 1 < orden.size():
+		return orden[idx + 1]
+	return ""

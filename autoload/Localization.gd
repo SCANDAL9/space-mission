@@ -297,7 +297,52 @@ const UI_TEXTS: Dictionary = {
 	"rep_retry": {"es": "Reintentar Misión", "en": "Retry Mission"},
 	"rep_hangar": {"es": "Volver al Hangar", "en": "Return to Hangar"},
 	"rep_selector": {"es": "Selector de Misiones", "en": "Mission Selector"},
-	"rep_summary_top": {"es": "Costo Nave: $%d  |  Masa Nave: %.0f kg  |  Ciencia Obtenida: %d\nCombustible Restante: %.1f / %.1f  |  Energía Restante: %.1f / %.1f\n%s", "en": "Ship Cost: $%d  |  Ship Mass: %.0f kg  |  Science Earned: %d\nFuel Remaining: %.1f / %.1f  |  Power Remaining: %.1f / %.1f\n%s"}
+	"rep_summary_top": {"es": "Costo Nave: $%d  |  Masa Nave: %.0f kg  |  Ciencia Obtenida: %d\nCombustible Restante: %.1f / %.1f  |  Energía Restante: %.1f / %.1f\n%s", "en": "Ship Cost: $%d  |  Ship Mass: %.0f kg  |  Science Earned: %d\nFuel Remaining: %.1f / %.1f  |  Power Remaining: %.1f / %.1f\n%s"},
+
+	# Pause, Settings & General UI
+	"pause_title": {"es": "PAUSA DE MISIÓN", "en": "MISSION PAUSED"},
+	"settings_title": {"es": "AJUSTES DEL SISTEMA", "en": "SYSTEM SETTINGS"},
+	"pause_subtitle": {"es": "Control de audio, vibración háptica y navegación.", "en": "Audio controls, haptic feedback, and navigation."},
+	"set_master_vol": {"es": "Volumen Maestro", "en": "Master Volume"},
+	"set_sfx_vol": {"es": "Volumen Efectos", "en": "SFX Volume"},
+	"set_vibration": {"es": "Vibración DualShock / Gamepad", "en": "DualShock / Gamepad Rumble"},
+	"set_reduce_motion": {"es": "Reducir sacudida y transiciones", "en": "Reduce screen shake & fades"},
+	"pause_resume": {"es": "Reanudar", "en": "Resume"},
+	"pause_retry": {"es": "Reintentar Misión", "en": "Retry Mission"},
+	"btn_settings": {"es": "Ajustes", "en": "Settings"},
+	"btn_close": {"es": "Cerrar", "en": "Close"},
+	"btn_confirm": {"es": "Confirmar", "en": "Confirm"},
+	"btn_cancel": {"es": "Cancelar", "en": "Cancel"},
+
+	# Selector & Hangar UX
+	"sel_total_science": {"es": "Ciencia Total: %d", "en": "Total Science: %d"},
+	"sel_rank_none": {"es": "SIN REGISTRO", "en": "UNRANKED"},
+	"sel_launch_hangar": {"es": "Configurar en Hangar →", "en": "Build in Hangar →"},
+	"hangar_undo": {"es": "Deshacer", "en": "Undo"},
+	"hangar_redo": {"es": "Rehacer", "en": "Redo"},
+	"hangar_blueprint_save": {"es": "Guardar Plano", "en": "Save Blueprint"},
+	"hangar_blueprint_load": {"es": "Cargar Plano", "en": "Load Blueprint"},
+	"hangar_blueprint_saved": {"es": "Plano guardado para esta misión.", "en": "Blueprint saved for this mission."},
+	"hangar_confirm_clear": {"es": "¿Desmontar todas las piezas excepto el Núcleo?", "en": "Remove all parts except the Command Core?"},
+	"hangar_confirm_preset": {"es": "¿Reemplazar la nave actual con el diseño recomendado?", "en": "Replace current spacecraft with the recommended preset?"},
+	"hangar_confirm_back": {"es": "Tienes cambios sin guardar. ¿Volver al Selector de Misiones?", "en": "You have unsaved changes. Return to Mission Selector?"},
+	"hangar_deltav": {"es": "Delta-V Est.: %.0f m/s", "en": "Est. Delta-V: %.0f m/s"},
+	"hangar_checklist_title": {"es": "Verificación Pre-Vuelo", "en": "Pre-Flight Checklist"},
+	"hangar_toast_ready": {"es": "Listo: haz clic en una ranura 3D o arrastra desde el catálogo.", "en": "Ready: click a 3D slot or drag a part from the catalog."},
+	"hangar_slot_replaced": {"es": "Ranura %s actualizada (%s).", "en": "Slot %s updated (%s)."},
+	"hangar_slot_removed": {"es": "Pieza retirada de %s.", "en": "Part removed from %s."},
+
+	# Flight HUD, SAS & Results
+	"hud_sas_on": {"es": "SAS [T]: ACTIVO", "en": "SAS [T]: ON"},
+	"hud_sas_off": {"es": "SAS [T]: OFF", "en": "SAS [T]: OFF"},
+	"hud_pause": {"es": "Pausa", "en": "Pause"},
+	"hud_confirm_abort": {"es": "¿Abortar la misión actual y regresar al Hangar?", "en": "Abort active mission and return to Hangar?"},
+	"hud_time": {"es": "T+ %02d:%02d", "en": "T+ %02d:%02d"},
+	"rep_rank": {"es": "Rango de Vuelo: %s", "en": "Flight Rank: %s"},
+	"rep_time_mars": {"es": "Duración: %.1f s  |  Temp. Pico: %.0f °C", "en": "Duration: %.1f s  |  Peak Temp: %.0f °C"},
+	"rep_next_mission": {"es": "Siguiente Misión →", "en": "Next Mission →"},
+	"banner_mission_success": {"es": "MISIÓN CUMPLIDA · EVALUANDO TELEMETRÍA...", "en": "MISSION ACCOMPLISHED · COMPILING TELEMETRY..."},
+	"banner_mission_fail": {"es": "MISIÓN INTERRUMPIDA · REGISTRANDO TELEMETRÍA...", "en": "MISSION FAILED · RECORDING TELEMETRY..."}
 }
 
 
