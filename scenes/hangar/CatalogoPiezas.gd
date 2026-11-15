@@ -29,6 +29,15 @@ const TIPO_A_CATEGORIA: Dictionary = {
 	"avionica": "Ciencia/Defensa"
 }
 
+const CATEGORIA_A_ICONO: Dictionary = {
+	"Todas": "blueprint",
+	"Núcleo": "nucleo",
+	"Propulsión/RCS": "propulsion",
+	"Energía/Combustible": "energia",
+	"Módulos ISS": "iss",
+	"Ciencia/Defensa": "sensores"
+}
+
 var _catalogo_personalizado: Dictionary = {}
 
 
@@ -70,6 +79,32 @@ func obtener_categoria_pieza(id_pieza: String) -> String:
 	if datos.is_empty():
 		return "Ciencia/Defensa"
 	return obtener_categoria_de_tipo(str(datos.get("tipo", "")))
+
+
+func obtener_icono_pieza(id_pieza: String) -> String:
+	var datos := obtener_pieza(id_pieza)
+	var tipo := str(datos.get("tipo", ""))
+	match tipo:
+		"nucleo":
+			return "nucleo"
+		"motor":
+			return "propulsion"
+		"tanque":
+			return "recursos"
+		"panel_solar", "bateria":
+			return "energia"
+		"escudo_termico", "radiador":
+			return "termica"
+		"modulo_iss":
+			return "iss"
+		"paracaidas", "aterrizaje":
+			return "carga"
+		_:
+			return "sensores"
+
+
+func obtener_icono_categoria(cat_id: String) -> String:
+	return str(CATEGORIA_A_ICONO.get(cat_id, "sensores"))
 
 
 func obtener_pieza(id_pieza: String) -> Dictionary:

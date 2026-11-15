@@ -1,0 +1,403 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/hangar/HangarUI.gd" id="1_hui"]
+
+[node name="HangarUI" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hui")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="TopMargin" type="MarginContainer" parent="RootVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+
+[node name="TopPanel" type="PanelContainer" parent="RootVBox/TopMargin"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TopHBox" type="HBoxContainer" parent="RootVBox/TopMargin/TopPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MissionVBox" type="VBoxContainer" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+clip_contents = true
+theme_override_constants/separation = 2
+
+[node name="LblMisionTitulo" type="Label" parent="RootVBox/TopMargin/TopPanel/TopHBox/MissionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Hangar"
+text_overrun_behavior = 3
+
+[node name="LblMisionLimites" type="Label" parent="RootVBox/TopMargin/TopPanel/TopHBox/MissionVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.72, 0.88, 1)
+theme_override_font_sizes/font_size = 11
+text = "Límites"
+autowrap_mode = 2
+
+[node name="BtnIdioma" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 32)
+layout_mode = 2
+text = "ES → EN"
+
+[node name="BtnModoPiloto" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(138, 32)
+layout_mode = 2
+text = "Piloto: Manual [F]"
+
+[node name="BtnCamara" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(142, 32)
+layout_mode = 2
+text = "[C] Vista Ingeniería"
+
+[node name="BtnAjustes" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 32)
+layout_mode = 2
+text = "Ajustes"
+
+[node name="BtnVolver" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 32)
+layout_mode = 2
+text = "← Selector"
+
+[node name="BodyMargin" type="MarginContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="BodyHBox" type="HBoxContainer" parent="RootVBox/BodyMargin"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="LeftPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(276, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LeftScroll" type="ScrollContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LeftVBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="LblRanurasTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 13
+text = "1. CUADRÍCULA (3x3)"
+
+[node name="GridSlots" type="GridContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="LblSlotActivo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Ranura activa"
+autowrap_mode = 2
+
+[node name="EditToolsRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnUndo" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/EditToolsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Deshacer"
+
+[node name="BtnRedo" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/EditToolsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Rehacer"
+
+[node name="BtnLimpiar" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/EditToolsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Limpiar"
+
+[node name="HSep1" type="HSeparator" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+
+[node name="LblCatalogoTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 13
+text = "2. CATÁLOGO DE PIEZAS"
+
+[node name="CatGrid" type="GridContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 3
+
+[node name="ListaPiezas" type="ItemList" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 122)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="DetallePanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+
+[node name="LblDetallePieza" type="Label" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/DetallePanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Selecciona una pieza"
+autowrap_mode = 2
+
+[node name="AccionesHBox" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnInstalar" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/AccionesHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Instalar"
+
+[node name="BtnQuitar" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/AccionesHBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Quitar"
+
+[node name="BtnPresetISS" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Preset Recomendado"
+
+[node name="BlueprintRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnSaveBP" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/BlueprintRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Guardar Plano"
+
+[node name="BtnLoadBP" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/BlueprintRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Cargar Plano"
+
+[node name="CenterBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ViewportDropZone" type="Control" parent="RootVBox/BodyMargin/BodyHBox/CenterBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="ToastPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/CenterBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LblToast" type="Label" parent="RootVBox/BodyMargin/BodyHBox/CenterBox/ToastPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Listo"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="HintPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/CenterBox"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LblHint" type="Label" parent="RootVBox/BodyMargin/BodyHBox/CenterBox/HintPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "[C] Cámara Orbital"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="RightPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(266, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RightVBoxMain" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="RightScroll" type="ScrollContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RightVBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="LblIngTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 13
+text = "3. INGENIERÍA Y TRADE-OFFS"
+
+[node name="LblCosto" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Costo"
+
+[node name="BarCosto" type="ProgressBar" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+show_percentage = false
+
+[node name="LblMasa" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Masa"
+
+[node name="BarMasa" type="ProgressBar" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+show_percentage = false
+
+[node name="LblEnergiaBal" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Energía"
+
+[node name="LblBateria" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Batería"
+
+[node name="LblCombustible" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Combustible"
+
+[node name="LblEmpuje" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Empuje"
+
+[node name="LblDeltaV" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Delta-V"
+
+[node name="LblCiencia" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Ciencia"
+
+[node name="LblCoM" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "CoM"
+autowrap_mode = 2
+
+[node name="LblModulosISS" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Estado Misión"
+autowrap_mode = 2
+
+[node name="HSep2" type="HSeparator" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+layout_mode = 2
+
+[node name="LblValTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "VALIDACIÓN DE DISEÑO"
+
+[node name="ValPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+layout_mode = 2
+
+[node name="ValInner" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/ValPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChecklistVBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/ValPanel/ValInner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="LblValidacion" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/ValPanel/ValInner"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="BtnLanzar" type="Button" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "LANZAR MISIÓN"
+
+[node name="DialogoAlerta" type="AcceptDialog" parent="."]
+unique_name_in_owner = true
+title = "Aviso del Hangar"
+
+[node name="DialogoConfirmar" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Confirmación"

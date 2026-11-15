@@ -1,7 +1,7 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scenes/hangar/Hangar3D.gd" id="1_hangar3d"]
-[ext_resource type="Script" path="res://scenes/hangar/HangarUI.gd" id="2_hangarui"]
+[ext_resource type="PackedScene" path="res://scenes/hangar/HangarUI.tscn" id="2_hangarui_scene"]
 
 [sub_resource type="Environment" id="Environment_hangar"]
 background_mode = 1
@@ -9,27 +9,17 @@ background_color = Color(0.03, 0.045, 0.08, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.28, 0.35, 0.48, 1)
 ambient_light_energy = 0.75
+tonemap_mode = 3
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_pedestal"]
-top_radius = 1.35
-bottom_radius = 1.65
-height = 0.22
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pedestal"]
-albedo_color = Color(0.12, 0.15, 0.2, 1)
-metallic = 0.72
-roughness = 0.42
+top_radius = 1.45
+bottom_radius = 1.8
+height = 0.24
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_ring"]
-top_radius = 1.25
-bottom_radius = 1.25
-height = 0.03
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ring"]
-albedo_color = Color(0.16, 0.56, 0.78, 1)
-emission_enabled = true
-emission = Color(0.12, 0.52, 0.78, 1)
-emission_energy_multiplier = 0.45
+top_radius = 1.32
+bottom_radius = 1.36
+height = 0.05
 
 [sub_resource type="SphereMesh" id="SphereMesh_com"]
 radius = 0.12
@@ -49,14 +39,20 @@ environment = SubResource("Environment_hangar")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.819152, -0.32899, 0.471656, 0, 0.819152, 0.573576, -0.573576, -0.469846, 0.67438, 3.5, 4.2, 4.5)
-light_energy = 1.6
+light_energy = 1.65
 shadow_enabled = true
 
 [node name="FillLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 2.2, 4.2)
 light_color = Color(0.55, 0.74, 1, 1)
-light_energy = 1.25
-omni_range = 15.0
+light_energy = 1.35
+omni_range = 16.0
+
+[node name="RimLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 1.8, -3.8)
+light_color = Color(0.95, 0.72, 0.48, 1)
+light_energy = 1.1
+omni_range = 14.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 6.2)
@@ -67,12 +63,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.15, 0)
 
 [node name="PlataformaBase" type="MeshInstance3D" parent="Pedestal"]
 mesh = SubResource("CylinderMesh_pedestal")
-surface_material_override/0 = SubResource("StandardMaterial3D_pedestal")
 
 [node name="AnilloLuz" type="MeshInstance3D" parent="Pedestal"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.135, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
 mesh = SubResource("CylinderMesh_ring")
-surface_material_override/0 = SubResource("StandardMaterial3D_ring")
 
 [node name="SlotsRoot" type="Node3D" parent="."]
 
@@ -93,11 +87,4 @@ font_size = 28
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 
-[node name="HangarUI" type="Control" parent="CanvasLayer"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("2_hangarui")
+[node name="HangarUI" parent="CanvasLayer" instance=ExtResource("2_hangarui_scene")]

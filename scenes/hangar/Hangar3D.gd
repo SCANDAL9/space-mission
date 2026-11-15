@@ -1,12 +1,15 @@
 extends Node3D
 
-## Escena 3D del Hangar de Ingeniería.
-## Renderiza ranuras modulares, piezas en tiempo real, marcador de Centro de Masa (CoM)
-## y cámara dual: vista fija de ingeniería vs cámara orbital libre (tecla C).
+## Escena 3D interactiva del Hangar de Ingeniería.
+## Soporta selección directa 3D por clic/hover, ghost preview, auto-encuadre según tamaño de nave,
+## pedestal orbital PBR, campo estelar esférico y cámara dual ingeniería/orbital [C].
 
 signal camara_cambiada(es_orbital: bool)
+signal slot_click_3d(grid_pos: Vector2i, button_index: int)
+signal slot_hover_cambiado(grid_pos: Vector2i, activo: bool)
 
-const PartMeshFactoryScript = preload("res://assets/PartMeshFactory.gd")
+const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const GRID_SPACING: float = 0.9
 const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, 0.05, 6.2)
@@ -31,27 +34,60 @@ const SLOTS_DEFINICION: Array[Dictionary] = [
 @onready var com_label: Label3D = $CoMMarker/CoMLabel
 
 var slot_seleccionado: Vector2i = Vector2i(0, 0)
+var slot_hover: Vector2i = Vector2i(99, 99)
+var has_slot_hover: bool = false
 var camara_orbital: bool = false
 
-var _orbit_yaw: float = 0.55
-var _orbit_pitch: float = 0.25
-var _orbit_distance: float = 5.0
+var _orbit_yaw: float = 0.52
+var _orbit_pitch: float = 0.24
+var _orbit_distance: float = 5.4
 var _arrastrando_camara: bool = false
 
-var _slot_visuals: Dictionary = {} # Vector2i -> { "mesh": MeshInstance3D, "label": Label3D, "mat": StandardMaterial3D }
+var _framing_target: Vector3 = CAM_TARGET
+var _framing_cam_pos: Vector3 = CAM_INGENIERIA_POS
+
+var _slot_visuals: Dictionary = {} # Vector2i -> { "mesh": MeshInstance3D, "label": Label3D, "mat": StandardMaterial3D, "key": String }
 var _com_material: StandardMaterial3D
+var _ghost_root: Node3D
+var _ghost_part_id: String = ""
 
 
 func _ready() -> void:
+	_mejorar_entorno_hangar()
 	_configurar_com_marker()
 	_construir_marcadores_ranuras()
+	_crear_ghost_root()
+
 	if not GameState.stats_actualizados.is_connected(_on_stats_actualizados):
 		GameState.stats_actualizados.connect(_on_stats_actualizados)
 	if not GameState.idioma_cambiado.is_connected(_on_idioma_cambiado):
 		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
+
 	camera.position = CAM_INGENIERIA_POS
 	camera.look_at(CAM_TARGET, Vector3.UP)
 	actualizar_vista_nave()
+
+
+func _mejorar_entorno_hangar() -> void:
+	var we := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	VisualFX.apply_world_environment(we, "hangar")
+	VisualFX.create_spherical_starfield(self, 480, 95.0, 107, true)
+
+	var plat := get_node_or_null("Pedestal/PlataformaBase") as MeshInstance3D
+	if plat != null:
+		plat.material_override = VisualFX.make_titanium_material(Color(0.18, 0.23, 0.32))
+	var ring := get_node_or_null("Pedestal/AnilloLuz") as MeshInstance3D
+	if ring != null:
+		ring.material_override = VisualFX.make_textured_pbr(
+			Color(0.18, 0.56, 0.82), 0.72, 0.26, Color(0.14, 0.58, 0.90), 0.42, "hangar_ring"
+		)
+
+
+func _crear_ghost_root() -> void:
+	_ghost_root = Node3D.new()
+	_ghost_root.name = "GhostPreview"
+	_ghost_root.visible = false
+	add_child(_ghost_root)
 
 
 func _process(delta: float) -> void:
@@ -71,12 +107,12 @@ func _process(delta: float) -> void:
 			sin(_orbit_pitch),
 			cos(_orbit_yaw) * cos_pitch
 		) * _orbit_distance
-		var destino := CAM_TARGET + offset
+		var destino := _framing_target + offset
 		camera.position = camera.position.lerp(destino, clampf(delta * 10.0, 0.0, 1.0))
 	else:
-		camera.position = camera.position.lerp(CAM_INGENIERIA_POS, clampf(delta * 10.0, 0.0, 1.0))
+		camera.position = camera.position.lerp(_framing_cam_pos, clampf(delta * 8.0, 0.0, 1.0))
 
-	camera.look_at(CAM_TARGET, Vector3.UP)
+	camera.look_at(_framing_target, Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -85,30 +121,128 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if not camara_orbital:
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if camara_orbital and _arrastrando_camara:
+			_orbit_yaw -= mm.relative.x * 0.0085
+			_orbit_pitch = clampf(_orbit_pitch + mm.relative.y * 0.0085, -1.05, 1.05)
+			return
+		_actualizar_hover_desde_mouse(mm.position)
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if camara_orbital:
+			if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+				_arrastrando_camara = mb.pressed
+				return
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+				_orbit_distance = clampf(_orbit_distance - 0.35, 2.8, 10.0)
+				return
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+				_orbit_distance = clampf(_orbit_distance + 0.35, 2.8, 10.0)
+				return
+			elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _arrastrando_camara:
+				_arrastrando_camara = false
+				return
+
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT):
+			var hit := raycast_slot(mb.position)
+			if hit.get("hit", false):
+				var gp: Vector2i = hit["pos"]
+				seleccionar_ranura(gp)
+				slot_click_3d.emit(gp, mb.button_index)
+				get_viewport().set_input_as_handled()
+			elif camara_orbital and mb.button_index == MOUSE_BUTTON_LEFT:
+				_arrastrando_camara = true
+
+
+func raycast_slot(screen_pos: Vector2) -> Dictionary:
+	if camera == null:
+		return {"hit": false}
+	var origin := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if absf(dir.z) < 0.001:
+		return {"hit": false}
+	var t := -origin.z / dir.z
+	if t <= 0.0:
+		return {"hit": false}
+	var world_pt := origin + dir * t
+	var gx := int(round(world_pt.x / GRID_SPACING))
+	var gy := int(round(world_pt.y / GRID_SPACING))
+	if abs(gx) <= 1 and abs(gy) <= 1:
+		var dx := absf(world_pt.x - float(gx) * GRID_SPACING)
+		var dy := absf(world_pt.y - float(gy) * GRID_SPACING)
+		if dx <= GRID_SPACING * 0.48 and dy <= GRID_SPACING * 0.48:
+			return {"hit": true, "pos": Vector2i(gx, gy)}
+	return {"hit": false}
+
+
+func _actualizar_hover_desde_mouse(screen_pos: Vector2) -> void:
+	var hit := raycast_slot(screen_pos)
+	var prev_active := has_slot_hover
+	var prev_pos := slot_hover
+	if hit.get("hit", false):
+		has_slot_hover = true
+		slot_hover = hit["pos"]
+	else:
+		has_slot_hover = false
+		slot_hover = Vector2i(99, 99)
+
+	if prev_active != has_slot_hover or prev_pos != slot_hover:
+		_actualizar_estilos_ranuras()
+		_actualizar_ghost_transform()
+		slot_hover_cambiado.emit(slot_hover, has_slot_hover)
+
+
+func mostrar_ghost(id_pieza: String) -> void:
+	_ghost_part_id = id_pieza
+	if _ghost_root == null:
+		return
+	for child in _ghost_root.get_children():
+		_ghost_root.remove_child(child)
+		child.queue_free()
+	if id_pieza == "":
+		_ghost_root.visible = false
 		return
 
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
-			_arrastrando_camara = mb.pressed
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			_orbit_distance = clampf(_orbit_distance - 0.35, 2.6, 9.0)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			_orbit_distance = clampf(_orbit_distance + 0.35, 2.6, 9.0)
-	elif event is InputEventMouseMotion and _arrastrando_camara:
-		var mm := event as InputEventMouseMotion
-		_orbit_yaw -= mm.relative.x * 0.0085
-		_orbit_pitch = clampf(_orbit_pitch + mm.relative.y * 0.0085, -1.05, 1.05)
+	var visual := PartMeshFactoryScript.create_part_visual(id_pieza)
+	var ghost_mat := StandardMaterial3D.new()
+	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ghost_mat.albedo_color = Color(0.22, 0.82, 1.0, 0.36)
+	_apply_ghost_mat_recursive(visual, ghost_mat)
+	_ghost_root.add_child(visual)
+	_actualizar_ghost_transform()
+
+
+func ocultar_ghost() -> void:
+	_ghost_part_id = ""
+	if _ghost_root != null:
+		_ghost_root.visible = false
+
+
+func _apply_ghost_mat_recursive(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_apply_ghost_mat_recursive(c, mat)
+
+
+func _actualizar_ghost_transform() -> void:
+	if _ghost_root == null:
+		return
+	if _ghost_part_id == "" or not has_slot_hover:
+		_ghost_root.visible = false
+		return
+	_ghost_root.position = Vector3(slot_hover.x * GRID_SPACING, slot_hover.y * GRID_SPACING, 0.0)
+	_ghost_root.visible = true
 
 
 func toggle_camera() -> void:
 	camara_orbital = not camara_orbital
 	_arrastrando_camara = false
 	if camara_orbital:
-		_orbit_yaw = 0.55
-		_orbit_pitch = 0.25
-		_orbit_distance = 5.0
+		_orbit_yaw = 0.52
+		_orbit_pitch = 0.24
 	camara_cambiada.emit(camara_orbital)
 
 
@@ -138,6 +272,9 @@ func actualizar_vista_nave() -> void:
 		ship_preview.remove_child(child)
 		child.queue_free()
 
+	var min_xy := Vector2.ZERO
+	var max_xy := Vector2.ZERO
+	var count := 0
 	for item in GameState.piezas_instaladas:
 		var id_pieza := str(item.get("id_pieza", ""))
 		if id_pieza == "":
@@ -146,12 +283,41 @@ func actualizar_vista_nave() -> void:
 		var visual: Node3D = PartMeshFactoryScript.create_part_visual(id_pieza)
 		visual.position = Vector3(grid_pos.x * GRID_SPACING, grid_pos.y * GRID_SPACING, 0.0)
 		ship_preview.add_child(visual)
+		min_xy.x = minf(min_xy.x, float(grid_pos.x))
+		min_xy.y = minf(min_xy.y, float(grid_pos.y))
+		max_xy.x = maxf(max_xy.x, float(grid_pos.x))
+		max_xy.y = maxf(max_xy.y, float(grid_pos.y))
+		count += 1
 
 	var conectores := PartMeshFactoryScript.create_connectors(GameState.piezas_instaladas, GRID_SPACING)
 	ship_preview.add_child(conectores)
 
+	if count > 0:
+		var span: float = maxf(max_xy.x - min_xy.x, max_xy.y - min_xy.y)
+		var center := (min_xy + max_xy) * 0.5 * GRID_SPACING * 0.45
+		_framing_target = Vector3(center.x, center.y - 0.05, 0.0)
+		_framing_cam_pos = Vector3(center.x, center.y + 0.06, 5.2 + span * 0.72)
+		_orbit_distance = clampf(4.6 + span * 0.75, 4.4, 8.2)
+	else:
+		_framing_target = CAM_TARGET
+		_framing_cam_pos = CAM_INGENIERIA_POS
+
 	_actualizar_marcador_com()
 	_actualizar_estilos_ranuras()
+
+
+func animar_snap_ranura(grid_pos: Vector2i) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	var target_pos := Vector3(grid_pos.x * GRID_SPACING, grid_pos.y * GRID_SPACING, 0.0)
+	for child in ship_preview.get_children():
+		if child is Node3D and (child as Node3D).position.distance_to(target_pos) < 0.08:
+			var n := child as Node3D
+			n.scale = Vector3.ONE * 0.78
+			var tw := create_tween()
+			tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+			tw.tween_property(n, "scale", Vector3.ONE, 0.18)
+			break
 
 
 func _configurar_com_marker() -> void:
@@ -252,12 +418,17 @@ func _actualizar_estilos_ranuras() -> void:
 		var mat: StandardMaterial3D = info["mat"]
 		var label: Label3D = info["label"]
 		var esta_seleccionada: bool = (pos == slot_seleccionado)
+		var esta_hover: bool = has_slot_hover and (pos == slot_hover)
 		var esta_ocupada: bool = ocupadas.has(pos)
 
 		if esta_seleccionada:
-			mat.albedo_color = Color(0.2, 0.88, 1.0, 0.24)
+			mat.albedo_color = Color(0.22, 0.88, 1.0, 0.28)
 			label.visible = true
-			label.modulate = Color(0.45, 0.95, 1.0, 1.0)
+			label.modulate = Color(0.55, 0.96, 1.0, 1.0)
+		elif esta_hover:
+			mat.albedo_color = Color(0.32, 0.94, 0.72, 0.22)
+			label.visible = true
+			label.modulate = Color(0.65, 1.0, 0.84, 0.95)
 		elif esta_ocupada:
 			mat.albedo_color = Color(0.3, 0.5, 0.7, 0.02)
 			label.visible = false
