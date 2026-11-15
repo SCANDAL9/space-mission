@@ -16,7 +16,7 @@ const SCENE_HUD := "res://scenes/ui/HUD.tscn"
 const SOL_POS := Vector3(0.0, 10.2, 0.0)
 const ZONA_PERIHELIO := Vector3(0.0, 4.2, 0.0)
 const DIST_PERIHELIO_MAX: float = 8.8
-const RADIO_MIN_SEGURIDAD: float = 5.4
+const RADIO_MIN_SEGURIDAD: float = 5.2
 const TEMP_ALERTA: float = 750.0
 const TEMP_CRITICA: float = 1000.0
 const TEMP_ESTABILIZACION_VICTORIA: float = 650.0
@@ -239,7 +239,7 @@ func evaluate_thermal_and_scan_step(delta: float, dist_sol_in: float = -1.0, dir
 	var escudo_alineado := tiene_escudo and cos_shield >= 0.88
 
 	# Flujo solar crece inversamente a la cercanía al Sol
-	var rad_base := clampf((35.0 - dist_sol) * 11.0, 25.0, 320.0)
+	var rad_base := clampf((33.0 - dist_sol) * 10.0, 25.0, 290.0)
 	if dist_sol < RADIO_MIN_SEGURIDAD:
 		rad_base += (RADIO_MIN_SEGURIDAD - dist_sol) * 85.0
 
@@ -437,18 +437,20 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 
 	var scan_prog := float(GameState.sol_progreso.get("escaneo_progreso", 0.0))
 	var temp := float(GameState.telemetria.get("temperatura", 35.0))
-	if temp >= 720.0:
+	if temp >= 640.0:
 		_auto_enfriando = true
 	elif temp <= 280.0:
 		_auto_enfriando = false
 
-	# Mantener órbita estable dentro del perihelio (~11-16 u respecto al Sol, sin bajar de RADIO_MIN_SEGURIDAD)
+	# Mantener órbita estable dentro del perihelio sin invadir RADIO_MIN_SEGURIDAD
 	var destino := ZONA_PERIHELIO
 	var diff := destino - nave.global_position
 	var dist := diff.length()
 	var vel_deseada := Vector2.ZERO
-	if dist > 2.0:
-		vel_deseada = Vector2(diff.x, diff.y).normalized() * clampf(dist * 0.55, 0.8, 4.0)
+	if dist > 1.4:
+		vel_deseada = Vector2(diff.x, diff.y).normalized() * clampf(dist * 0.55, 0.7, 3.8)
+	if dist_sol < RADIO_MIN_SEGURIDAD + 0.9:
+		vel_deseada -= Vector2(dir_sun.x, dir_sun.y) * 1.4
 
 	var rot_obj := rot_escudo
 	if scan_prog < 100.0 and dist_sol <= DIST_PERIHELIO_MAX and not _auto_enfriando:

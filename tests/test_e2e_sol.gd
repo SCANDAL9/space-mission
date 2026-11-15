@@ -63,7 +63,7 @@ func _run_tests(gs: Node) -> void:
 	await physics_frame
 
 	var nav_fail := get_nodes_in_group("jugador")[0] as RigidBody3D
-	nav_fail.global_position = Vector3(0.0, 14.0, 0.0)
+	nav_fail.global_position = Vector3(0.0, mision_fail.SOL_POS.y - 2.5, 0.0)
 	nav_fail.rotation = Vector3(0.0, 0.0, PI) # Escudo hacia atrás (-Y), expuesto al Sol
 	for _i in range(25):
 		mision_fail.evaluate_thermal_and_scan_step(0.5)
