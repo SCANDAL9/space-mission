@@ -14,6 +14,8 @@ const OrbitalIconsScript := preload("res://assets/ui/OrbitalIcons.gd")
 @onready var _sld_master: HSlider = %SldVolMaster
 @onready var _lbl_sfx: Label = %LblVolSFX
 @onready var _sld_sfx: HSlider = %SldVolSFX
+@onready var _lbl_music: Label = %LblVolMusica
+@onready var _sld_music: HSlider = %SldVolMusica
 @onready var _chk_vib: CheckButton = %ChkVibracion
 @onready var _chk_motion: CheckButton = %ChkReducirMov
 @onready var _btn_resume: Button = %BtnReanudar
@@ -36,6 +38,10 @@ func _ready() -> void:
 	_sld_sfx.value_changed.connect(func(val: float):
 		GameState.actualizar_setting("volumen_sfx", val)
 	)
+	if _sld_music != null:
+		_sld_music.value_changed.connect(func(val: float):
+			GameState.actualizar_setting("volumen_musica", val)
+		)
 	_chk_vib.toggled.connect(func(on: bool):
 		GameState.actualizar_setting("vibracion", on)
 	)
@@ -82,6 +88,8 @@ func _apply_styles() -> void:
 func _sync_from_settings() -> void:
 	_sld_master.set_value_no_signal(float(GameState.settings.get("volumen_master", 0.85)))
 	_sld_sfx.set_value_no_signal(float(GameState.settings.get("volumen_sfx", 0.90)))
+	if _sld_music != null:
+		_sld_music.set_value_no_signal(float(GameState.settings.get("volumen_musica", 0.75)))
 	_chk_vib.set_pressed_no_signal(bool(GameState.settings.get("vibracion", true)))
 	_chk_motion.set_pressed_no_signal(bool(GameState.settings.get("reducir_movimiento", false)))
 
@@ -95,6 +103,8 @@ func _actualizar_textos() -> void:
 	_lbl_subtitle.text = GameState.tr_ui("pause_subtitle")
 	_lbl_master.text = GameState.tr_ui("set_master_vol")
 	_lbl_sfx.text = GameState.tr_ui("set_sfx_vol")
+	if _lbl_music != null:
+		_lbl_music.text = GameState.tr_ui("set_music_vol")
 	_chk_vib.text = GameState.tr_ui("set_vibration")
 	_chk_motion.text = GameState.tr_ui("set_reduce_motion")
 	_btn_resume.text = GameState.tr_ui("pause_resume")

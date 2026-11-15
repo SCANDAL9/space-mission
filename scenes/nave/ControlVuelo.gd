@@ -13,6 +13,7 @@ const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 const OrbitalPhysicsScript := preload("res://core/OrbitalPhysics2D5.gd")
 const RocketSolverScript := preload("res://core/RocketSolver.gd")
+const VFXPoolScript := preload("res://core/VFXPool3D.gd")
 
 const TRAJECTORY_POINTS: int = 24
 const TRAJECTORY_STEP_SEC: float = 0.25
@@ -568,8 +569,30 @@ func _physics_process(delta: float) -> void:
 		_nave.set_pluma_activa(empujando_principal and puede_propulsar, modo_fino_activo)
 
 	var audio_fx := get_node_or_null("/root/AudioFX")
-	if audio_fx != null and audio_fx.has_method("set_thruster_loop"):
-		audio_fx.set_thruster_loop(main_strength, rcs_level if puede_propulsar else 0.0)
+	if audio_fx != null:
+		if audio_fx.has_method("set_thruster_loop"):
+			audio_fx.set_thruster_loop(main_strength, rcs_level if puede_propulsar else 0.0)
+		var q_fx := float(GameState.telemetria.get("presion_dinamica_q", 0.0))
+		if audio_fx.has_method("update_atmosphere_filter"):
+			audio_fx.update_atmosphere_filter(rho, q_fx)
+		if audio_fx.has_method("set_wind_loop"):
+			audio_fx.set_wind_loop(q_fx)
+
+	# Emisión física 3D de partículas ambientales y de falla (VFXPool3D)
+	if _nave.get_parent() != null and DisplayServer.get_name() != "headless":
+		var alt_fx := float(GameState.telemetria.get("altitud", 50.0))
+		var temp_fx := float(GameState.telemetria.get("temperatura", 20.0))
+		if main_strength > 0.1 and alt_fx < 12.0:
+			if rho > 0.35 and alt_fx <= 2.5:
+				VFXPoolScript.emit_pad_smoke(_nave.get_parent(), _nave.global_position - Vector3(0.0, 1.4, 0.0), main_strength)
+			else:
+				VFXPoolScript.emit_regolith_dust(_nave.get_parent(), _nave.global_position - Vector3(0.0, 1.2, 0.0), main_strength, alt_fx)
+		if temp_fx >= 280.0 and rho > 0.005:
+			VFXPoolScript.emit_reentry_plasma(_nave.get_parent(), _nave.global_position, temp_fx, _nave.linear_velocity)
+		if chm != null and chm.has_method("obtener_resumen_subsistemas"):
+			var r_chm: Dictionary = chm.obtener_resumen_subsistemas()
+			if int(r_chm.get("fugas_activas", 0)) > 0:
+				VFXPoolScript.emit_tank_leak(_nave.get_parent(), _nave.global_position)
 
 	GameState.telemetria["velocidad"] = Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
 	_actualizar_linea_trayectoria()

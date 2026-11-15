@@ -63,8 +63,11 @@ func evaluar_impacto(velocidad_impacto: float, contexto: String = "") -> Diction
 		if _nave != null and _nave.has_method("trigger_shake"):
 			_nave.trigger_shake(clampf(dano * 0.012, 0.25, 1.0))
 		var audio_fx := get_node_or_null("/root/AudioFX")
-		if audio_fx != null and audio_fx.has_method("trigger_rumble"):
-			audio_fx.trigger_rumble(0.4, clampf(dano * 0.012, 0.35, 1.0), 0.3)
+		if audio_fx != null:
+			if audio_fx.has_method("play_fx"):
+				audio_fx.play_fx("impact", -1.5)
+			if audio_fx.has_method("trigger_rumble"):
+				audio_fx.trigger_rumble(0.4, clampf(dano * 0.012, 0.35, 1.0), 0.3)
 
 		var detalle := contexto if contexto != "" else GameState.tr_es_en("Impacto estructural", "Structural impact")
 		var com: Vector2 = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)

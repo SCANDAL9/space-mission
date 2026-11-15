@@ -53,6 +53,7 @@ var _fx_mat: ShaderMaterial = null
 var _confirm_abort: ConfirmationDialog = null
 var _filtro_bitacora: String = "TODAS"
 var _bitacora_abierta: bool = false
+var _aberration_pulse: float = 0.0
 
 
 func _ready() -> void:
@@ -90,8 +91,11 @@ func _ready() -> void:
 		if bus.has_signal("log_limpiado") and not bus.log_limpiado.is_connected(_refrescar_bitacora):
 			bus.log_limpiado.connect(_refrescar_bitacora)
 	var chm := get_node_or_null("/root/ComponentHealthManager")
-	if chm != null and chm.has_signal("salud_actualizada") and not chm.salud_actualizada.is_connected(_refrescar_subsistemas):
-		chm.salud_actualizada.connect(_refrescar_subsistemas)
+	if chm != null:
+		if chm.has_signal("salud_actualizada") and not chm.salud_actualizada.is_connected(_refrescar_subsistemas):
+			chm.salud_actualizada.connect(_refrescar_subsistemas)
+		if chm.has_signal("explosion_generada") and not chm.explosion_generada.is_connected(_on_explosion_generada):
+			chm.explosion_generada.connect(_on_explosion_generada)
 
 	if _panel_bitacora != null:
 		_panel_bitacora.visible = false
@@ -142,6 +146,8 @@ func _configurar_estilo() -> void:
 
 
 func _process(delta: float) -> void:
+	if _aberration_pulse > 0.0:
+		_aberration_pulse = maxf(0.0, _aberration_pulse - delta * 1.45)
 	_hud_accum += delta
 	if _hud_accum >= 0.1:
 		_hud_accum = 0.0
@@ -382,6 +388,9 @@ func _refrescar_telemetria() -> void:
 func _actualizar_screen_fx(integridad: float, apagon: bool, temp: float, calor_activo: bool) -> void:
 	if _fx_mat == null:
 		return
+	var tel: Dictionary = GameState.telemetria
+	var senal := float(tel.get("senal_tierra", 100.0))
+	var blackout := bool(tel.get("blackout_plasma", false))
 	var danger := 0.0
 	if apagon:
 		danger = 0.65
@@ -390,8 +399,18 @@ func _actualizar_screen_fx(integridad: float, apagon: bool, temp: float, calor_a
 	var heat := 0.0
 	if calor_activo and temp >= 350.0:
 		heat = clampf((temp - 350.0) / 550.0, 0.0, 1.0)
+	var frost := clampf((-30.0 - temp) / 70.0, 0.0, 1.0) if temp < -30.0 else 0.0
+	var static_fx := 0.72 if (apagon or blackout) else (clampf((45.0 - senal) / 45.0, 0.0, 0.65) if senal < 45.0 else 0.0)
+	var aberr := maxf(_aberration_pulse, clampf((50.0 - integridad) / 60.0, 0.0, 0.85) if integridad < 50.0 else 0.0)
 	_fx_mat.set_shader_parameter("danger_intensity", danger)
 	_fx_mat.set_shader_parameter("heat_intensity", heat)
+	_fx_mat.set_shader_parameter("frost_intensity", frost)
+	_fx_mat.set_shader_parameter("static_intensity", static_fx)
+	_fx_mat.set_shader_parameter("aberration_intensity", aberr)
+
+
+func _on_explosion_generada(_world_pos: Vector3, escala: float) -> void:
+	_aberration_pulse = clampf(0.65 * escala, 0.45, 1.0)
 
 
 func _actualizar_flecha_objetivo(dir_obj: Vector2, dist_obj: float, apagon: bool) -> void:
