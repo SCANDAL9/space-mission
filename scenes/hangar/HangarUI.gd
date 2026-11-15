@@ -7,15 +7,15 @@ extends Control
 const CatalogoPiezasScript = preload("res://scenes/hangar/CatalogoPiezas.gd")
 
 const SLOTS_GRID_ORDEN: Array[Dictionary] = [
-	{"pos": Vector2i(-1, 1), "nombre": "Sup. Izq.", "corto": "S.I."},
-	{"pos": Vector2i(0, 1), "nombre": "Arriba", "corto": "Arriba"},
-	{"pos": Vector2i(1, 1), "nombre": "Sup. Der.", "corto": "S.D."},
-	{"pos": Vector2i(-1, 0), "nombre": "Izquierda", "corto": "Izq."},
-	{"pos": Vector2i(0, 0), "nombre": "Núcleo", "corto": "Núcleo"},
-	{"pos": Vector2i(1, 0), "nombre": "Derecha", "corto": "Der."},
-	{"pos": Vector2i(-1, -1), "nombre": "Inf. Izq.", "corto": "I.I."},
-	{"pos": Vector2i(0, -1), "nombre": "Abajo", "corto": "Abajo"},
-	{"pos": Vector2i(1, -1), "nombre": "Inf. Der.", "corto": "I.D."}
+	{"pos": Vector2i(-1, 1), "key": "tl", "nombre": "Sup. Izq.", "corto": "S.I."},
+	{"pos": Vector2i(0, 1), "key": "top", "nombre": "Arriba", "corto": "Arriba"},
+	{"pos": Vector2i(1, 1), "key": "tr", "nombre": "Sup. Der.", "corto": "S.D."},
+	{"pos": Vector2i(-1, 0), "key": "left", "nombre": "Izquierda", "corto": "Izq."},
+	{"pos": Vector2i(0, 0), "key": "core", "nombre": "Núcleo", "corto": "Núcleo"},
+	{"pos": Vector2i(1, 0), "key": "right", "nombre": "Derecha", "corto": "Der."},
+	{"pos": Vector2i(-1, -1), "key": "bl", "nombre": "Inf. Izq.", "corto": "I.I."},
+	{"pos": Vector2i(0, -1), "key": "bottom", "nombre": "Abajo", "corto": "Abajo"},
+	{"pos": Vector2i(1, -1), "key": "br", "nombre": "Inf. Der.", "corto": "I.D."}
 ]
 
 var _catalogo := CatalogoPiezasScript.new()
@@ -28,8 +28,15 @@ var _hangar_3d: Node = null
 
 var _lbl_mision_titulo: Label
 var _lbl_mision_limites: Label
+var _btn_idioma: Button
+var _btn_modo_piloto: Button
 var _btn_camara: Button
 var _btn_volver: Button
+var _lbl_hint: Label
+var _lbl_ranuras_titulo: Label
+var _lbl_catalogo_titulo: Label
+var _lbl_ing_titulo: Label
+var _lbl_val_titulo: Label
 
 var _slot_botones: Dictionary = {} # Vector2i -> Button
 var _lbl_slot_activo: Label
@@ -64,6 +71,10 @@ func _ready() -> void:
 
 	if not GameState.stats_actualizados.is_connected(_on_stats_actualizados):
 		GameState.stats_actualizados.connect(_on_stats_actualizados)
+	if not GameState.idioma_cambiado.is_connected(_on_idioma_cambiado):
+		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
+	if not GameState.modo_piloto_cambiado.is_connected(_on_modo_piloto_cambiado):
+		GameState.modo_piloto_cambiado.connect(_on_modo_piloto_cambiado)
 
 	if _hangar_3d != null and _hangar_3d.has_signal("camara_cambiada"):
 		if not _hangar_3d.camara_cambiada.is_connected(_on_camara_cambiada):
@@ -78,6 +89,7 @@ func _ready() -> void:
 
 	_seleccionar_slot(Vector2i(0, 0))
 	_aplicar_filtro_categoria("Todas")
+	_actualizar_textos_estaticos()
 	_actualizar_todo()
 
 
@@ -119,6 +131,18 @@ func _construir_interfaz() -> void:
 	_lbl_mision_limites.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
 	_lbl_mision_limites.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mision_vbox.add_child(_lbl_mision_limites)
+
+	_btn_idioma = Button.new()
+	_btn_idioma.custom_minimum_size = Vector2(96, 34)
+	_btn_idioma.focus_mode = Control.FOCUS_NONE
+	_btn_idioma.pressed.connect(_on_btn_idioma_pressed)
+	top_hbox.add_child(_btn_idioma)
+
+	_btn_modo_piloto = Button.new()
+	_btn_modo_piloto.custom_minimum_size = Vector2(138, 34)
+	_btn_modo_piloto.focus_mode = Control.FOCUS_NONE
+	_btn_modo_piloto.pressed.connect(_on_btn_modo_piloto_pressed)
+	top_hbox.add_child(_btn_modo_piloto)
 
 	_btn_camara = Button.new()
 	_btn_camara.text = "[C] Vista Ingeniería"
@@ -172,14 +196,14 @@ func _construir_interfaz() -> void:
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_box.add_child(hint_panel)
 
-	var lbl_hint := Label.new()
-	lbl_hint.text = "[C] Cámara Orbital  |  Arrastra mouse / Rueda zoom"
-	lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_hint.add_theme_font_size_override("font_size", 11)
-	lbl_hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
-	lbl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_panel.add_child(lbl_hint)
+	_lbl_hint = Label.new()
+	_lbl_hint.text = "[C] Cámara Orbital  |  Arrastra mouse / Rueda zoom"
+	_lbl_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_hint.add_theme_font_size_override("font_size", 11)
+	_lbl_hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.98))
+	_lbl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_child(_lbl_hint)
 
 	# Panel Derecho: Trade-offs y Validación
 	var right_panel := _crear_panel_oscuro()
@@ -200,11 +224,11 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 	vbox.add_theme_constant_override("separation", 7)
 	contenedor.add_child(vbox)
 
-	var lbl_ranuras := Label.new()
-	lbl_ranuras.text = "1. CUADRÍCULA DE ENSAMBLAJE (3x3)"
-	lbl_ranuras.add_theme_font_size_override("font_size", 14)
-	lbl_ranuras.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
-	vbox.add_child(lbl_ranuras)
+	_lbl_ranuras_titulo = Label.new()
+	_lbl_ranuras_titulo.text = "1. CUADRÍCULA DE ENSAMBLAJE (3x3)"
+	_lbl_ranuras_titulo.add_theme_font_size_override("font_size", 14)
+	_lbl_ranuras_titulo.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
+	vbox.add_child(_lbl_ranuras_titulo)
 
 	var grid_slots := GridContainer.new()
 	grid_slots.columns = 3
@@ -232,11 +256,11 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 	var sep := HSeparator.new()
 	vbox.add_child(sep)
 
-	var lbl_catalogo := Label.new()
-	lbl_catalogo.text = "2. CATÁLOGO DE PIEZAS"
-	lbl_catalogo.add_theme_font_size_override("font_size", 14)
-	lbl_catalogo.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
-	vbox.add_child(lbl_catalogo)
+	_lbl_catalogo_titulo = Label.new()
+	_lbl_catalogo_titulo.text = "2. CATÁLOGO DE PIEZAS"
+	_lbl_catalogo_titulo.add_theme_font_size_override("font_size", 14)
+	_lbl_catalogo_titulo.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
+	vbox.add_child(_lbl_catalogo_titulo)
 
 	var cat_grid := GridContainer.new()
 	cat_grid.columns = 3
@@ -246,7 +270,7 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 
 	for cat in CatalogoPiezasScript.CATEGORIAS_ORDEN:
 		var btn_cat := Button.new()
-		btn_cat.text = cat
+		btn_cat.text = GameState.obtener_nombre_categoria(cat)
 		btn_cat.focus_mode = Control.FOCUS_NONE
 		btn_cat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn_cat.add_theme_font_size_override("font_size", 11)
@@ -302,11 +326,11 @@ func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 	vbox.add_theme_constant_override("separation", 7)
 	contenedor.add_child(vbox)
 
-	var lbl_titulo := Label.new()
-	lbl_titulo.text = "3. INGENIERÍA Y TRADE-OFFS"
-	lbl_titulo.add_theme_font_size_override("font_size", 14)
-	lbl_titulo.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
-	vbox.add_child(lbl_titulo)
+	_lbl_ing_titulo = Label.new()
+	_lbl_ing_titulo.text = "3. INGENIERÍA Y TRADE-OFFS"
+	_lbl_ing_titulo.add_theme_font_size_override("font_size", 14)
+	_lbl_ing_titulo.add_theme_color_override("font_color", Color(0.45, 0.86, 1.0))
+	vbox.add_child(_lbl_ing_titulo)
 
 	_lbl_costo = _crear_label_metrica(vbox)
 	_bar_costo = _crear_barra_metrica(vbox)
@@ -323,11 +347,11 @@ func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 	var sep := HSeparator.new()
 	vbox.add_child(sep)
 
-	var lbl_val_titulo := Label.new()
-	lbl_val_titulo.text = "VALIDACIÓN DE DISEÑO"
-	lbl_val_titulo.add_theme_font_size_override("font_size", 13)
-	lbl_val_titulo.add_theme_color_override("font_color", Color(0.75, 0.85, 0.96))
-	vbox.add_child(lbl_val_titulo)
+	_lbl_val_titulo = Label.new()
+	_lbl_val_titulo.text = "VALIDACIÓN DE DISEÑO"
+	_lbl_val_titulo.add_theme_font_size_override("font_size", 13)
+	_lbl_val_titulo.add_theme_color_override("font_color", Color(0.75, 0.85, 0.96))
+	vbox.add_child(_lbl_val_titulo)
 
 	var val_panel := _crear_panel_oscuro(Color(0.05, 0.07, 0.11, 0.92))
 	val_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -408,7 +432,7 @@ func _aplicar_filtro_categoria(categoria: String) -> void:
 		_on_lista_pieza_selected(idx)
 	else:
 		_id_pieza_seleccionada = ""
-		_lbl_detalle_pieza.text = "No hay piezas en esta categoría."
+		_lbl_detalle_pieza.text = GameState.tr_es_en("No hay piezas en esta categoría.", "No parts in this category.")
 
 
 func _on_lista_pieza_selected(index: int) -> void:
@@ -466,6 +490,71 @@ func _on_btn_preset_iss_pressed() -> void:
 		GameState.cargar_preset_iss()
 
 
+func _on_btn_idioma_pressed() -> void:
+	GameState.alternar_idioma()
+
+
+func _on_btn_modo_piloto_pressed() -> void:
+	GameState.alternar_modo_piloto()
+
+
+func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
+	_actualizar_textos_estaticos()
+	_aplicar_filtro_categoria(_categoria_actual)
+	_actualizar_todo()
+
+
+func _on_modo_piloto_cambiado(_nuevo_modo: String) -> void:
+	_actualizar_boton_modo_piloto()
+
+
+func _actualizar_boton_modo_piloto() -> void:
+	if _btn_modo_piloto == null:
+		return
+	var auto := GameState.es_modo_automatico()
+	if auto:
+		_btn_modo_piloto.text = GameState.tr_es_en("Piloto: Auto [F]", "Pilot: Auto [F]")
+		_btn_modo_piloto.modulate = Color(0.45, 0.96, 0.72)
+	else:
+		_btn_modo_piloto.text = GameState.tr_es_en("Piloto: Manual [F]", "Pilot: Manual [F]")
+		_btn_modo_piloto.modulate = Color(0.88, 0.94, 1.0)
+
+
+func _actualizar_textos_estaticos() -> void:
+	if _btn_idioma != null:
+		_btn_idioma.text = GameState.tr_es_en("ES → EN", "EN → ES")
+	_actualizar_boton_modo_piloto()
+	var es_orbital := _hangar_3d != null and bool(_hangar_3d.get("camara_orbital"))
+	_on_camara_cambiada(es_orbital)
+	if _btn_volver != null:
+		_btn_volver.text = GameState.tr_es_en("← Selector", "← Missions")
+	if _lbl_hint != null:
+		_lbl_hint.text = GameState.tr_es_en(
+			"[C] Cámara Orbital  |  Arrastra mouse / Rueda zoom",
+			"[C] Orbital Camera  |  Drag mouse / Scroll zoom"
+		)
+	if _lbl_ranuras_titulo != null:
+		_lbl_ranuras_titulo.text = GameState.tr_es_en("1. CUADRÍCULA DE ENSAMBLAJE (3x3)", "1. ASSEMBLY GRID (3x3)")
+	if _lbl_catalogo_titulo != null:
+		_lbl_catalogo_titulo.text = GameState.tr_es_en("2. CATÁLOGO DE PIEZAS", "2. PARTS CATALOG")
+	for cat in _categoria_botones.keys():
+		var btn_cat: Button = _categoria_botones[cat]
+		if btn_cat != null:
+			btn_cat.text = GameState.obtener_nombre_categoria(str(cat))
+	if _btn_instalar != null:
+		_btn_instalar.text = GameState.tr_es_en("Instalar en Ranura", "Install in Slot")
+	if _btn_quitar != null:
+		_btn_quitar.text = GameState.tr_es_en("Quitar Pieza", "Remove Part")
+	if _lbl_ing_titulo != null:
+		_lbl_ing_titulo.text = GameState.tr_es_en("3. INGENIERÍA Y TRADE-OFFS", "3. ENGINEERING & TRADE-OFFS")
+	if _lbl_val_titulo != null:
+		_lbl_val_titulo.text = GameState.tr_es_en("VALIDACIÓN DE DISEÑO", "DESIGN VALIDATION")
+	if _btn_lanzar != null:
+		_btn_lanzar.text = GameState.tr_es_en("LANZAR MISIÓN", "LAUNCH MISSION")
+	if _dialogo_alerta != null:
+		_dialogo_alerta.title = GameState.tr_es_en("Aviso del Hangar", "Hangar Notice")
+
+
 func _on_btn_camara_pressed() -> void:
 	if _hangar_3d != null and _hangar_3d.has_method("toggle_camera"):
 		_hangar_3d.toggle_camera()
@@ -473,10 +562,10 @@ func _on_btn_camara_pressed() -> void:
 
 func _on_camara_cambiada(es_orbital: bool) -> void:
 	if es_orbital:
-		_btn_camara.text = "[C] Cámara Orbital"
+		_btn_camara.text = GameState.tr_es_en("[C] Cámara Orbital", "[C] Orbital View")
 		_btn_camara.modulate = Color(0.45, 0.92, 1.0)
 	else:
-		_btn_camara.text = "[C] Vista Ingeniería"
+		_btn_camara.text = GameState.tr_es_en("[C] Vista Ingeniería", "[C] Engineering View")
 		_btn_camara.modulate = Color(1.0, 1.0, 1.0)
 
 
@@ -484,23 +573,36 @@ func _on_btn_volver_pressed() -> void:
 	if ResourceLoader.exists(GameState.SCENE_SELECTOR):
 		get_tree().change_scene_to_file(GameState.SCENE_SELECTOR)
 	else:
-		_mostrar_alerta("La pantalla Selector de Misión (%s) aún no está disponible." % GameState.SCENE_SELECTOR)
+		_mostrar_alerta(
+			GameState.tr_es_en(
+				"La pantalla Selector de Misión (%s) aún no está disponible." % GameState.SCENE_SELECTOR,
+				"Mission Selector screen (%s) is not available yet." % GameState.SCENE_SELECTOR
+			)
+		)
 
 
 func _on_btn_lanzar_pressed() -> void:
 	var resumen := GameState.calcular_estadisticas_nave()
 	if not bool(resumen.get("es_valida", false)):
 		var errores: Array = resumen.get("errores", [])
-		var msg := "No se puede lanzar la nave:\n• " + "\n• ".join(errores)
-		GameState.emitir_alerta("Diseño inválido en Hangar.", "danger")
+		var msg := GameState.tr_es_en(
+			"No se puede lanzar la nave:\n• ",
+			"Cannot launch spacecraft:\n• "
+		) + "\n• ".join(errores)
+		GameState.emitir_alerta(GameState.tr_es_en("Diseño inválido en Hangar.", "Invalid design in Hangar."), "danger")
 		_mostrar_alerta(msg)
 		return
 
 	var cfg := GameState.obtener_config_mision_actual()
 	var escena := str(cfg.get("escena", ""))
 	if escena == "" or not ResourceLoader.exists(escena):
-		GameState.emitir_alerta("Escena de misión no disponible aún.", "warning")
-		_mostrar_alerta("La escena de la misión '%s' aún no está implementada." % str(cfg.get("nombre", GameState.mision_actual)))
+		GameState.emitir_alerta(GameState.tr_es_en("Escena de misión no disponible aún.", "Mission scene not available yet."), "warning")
+		_mostrar_alerta(
+			GameState.tr_es_en(
+				"La escena de la misión '%s' aún no está implementada." % GameState.obtener_texto_mision(GameState.mision_actual, "nombre"),
+				"The mission scene '%s' is not implemented yet." % GameState.obtener_texto_mision(GameState.mision_actual, "nombre")
+			)
+		)
 		return
 
 	GameState.preparar_vuelo()
@@ -520,25 +622,29 @@ func _actualizar_todo() -> void:
 func _actualizar_encabezado_mision() -> void:
 	var cfg := GameState.obtener_config_mision_actual()
 	var num := int(cfg.get("numero", 1))
-	var nombre := str(cfg.get("nombre", "Misión"))
-	var subtitulo := str(cfg.get("subtitulo", ""))
-	_lbl_mision_titulo.text = "Hangar — Misión %d: %s (%s)" % [num, nombre, subtitulo]
-	_lbl_mision_limites.text = "Presupuesto Máx: $%d   |   Masa Máx: %.0f kg   |   %s" % [
-		GameState.presupuesto_max,
-		GameState.masa_maxima,
-		str(cfg.get("descripcion", ""))
-	]
+	var id_m := GameState.mision_actual
+	var nombre := GameState.obtener_texto_mision(id_m, "nombre")
+	var subtitulo := GameState.obtener_texto_mision(id_m, "subtitulo")
+	var desc := GameState.obtener_texto_mision(id_m, "descripcion")
+	_lbl_mision_titulo.text = GameState.tr_es_en(
+		"Hangar — Misión %d: %s (%s)" % [num, nombre, subtitulo],
+		"Hangar — Mission %d: %s (%s)" % [num, nombre, subtitulo]
+	)
+	_lbl_mision_limites.text = GameState.tr_es_en(
+		"Presupuesto Máx: $%d   |   Masa Máx: %.0f kg   |   %s" % [GameState.presupuesto_max, GameState.masa_maxima, desc],
+		"Max Budget: $%d   |   Max Mass: %.0f kg   |   %s" % [GameState.presupuesto_max, GameState.masa_maxima, desc]
+	)
 	if _btn_preset_iss != null:
-		if GameState.mision_actual == "luna":
-			_btn_preset_iss.text = "Cargar Preset Lunar (Recomendado)"
-		elif GameState.mision_actual == "lado_oscuro":
-			_btn_preset_iss.text = "Cargar Preset Lado Oscuro (Recomendado)"
-		elif GameState.mision_actual == "sol":
-			_btn_preset_iss.text = "Cargar Preset Sonda Solar (Recomendado)"
-		elif GameState.mision_actual == "marte":
-			_btn_preset_iss.text = "Cargar Preset Marte (Recomendado)"
+		if id_m == "luna":
+			_btn_preset_iss.text = GameState.tr_es_en("Cargar Preset Lunar (Recomendado)", "Load Lunar Preset (Recommended)")
+		elif id_m == "lado_oscuro":
+			_btn_preset_iss.text = GameState.tr_es_en("Cargar Preset Lado Oscuro (Recomendado)", "Load Far Side Preset (Recommended)")
+		elif id_m == "sol":
+			_btn_preset_iss.text = GameState.tr_es_en("Cargar Preset Sonda Solar (Recomendado)", "Load Solar Probe Preset (Recommended)")
+		elif id_m == "marte":
+			_btn_preset_iss.text = GameState.tr_es_en("Cargar Preset Marte (Recomendado)", "Load Mars Preset (Recommended)")
 		else:
-			_btn_preset_iss.text = "Cargar Preset ISS (Diseño Recomendado)"
+			_btn_preset_iss.text = GameState.tr_es_en("Cargar Preset ISS (Diseño Recomendado)", "Load ISS Preset (Recommended Design)")
 
 
 func _actualizar_ranuras_ui() -> void:
@@ -549,26 +655,27 @@ func _actualizar_ranuras_ui() -> void:
 	var nombre_slot_activo := ""
 	for slot_def in SLOTS_GRID_ORDEN:
 		var pos: Vector2i = slot_def["pos"]
+		var slot_key := str(slot_def.get("key", "core"))
 		var btn: Button = _slot_botones.get(pos)
 		if btn == null:
 			continue
 		var id_pieza := str(ocupadas.get(pos, ""))
-		var nombre_pieza := "Vacío"
+		var nombre_pieza := GameState.tr_es_en("Vacío", "Empty")
 		if id_pieza != "":
 			var datos := _catalogo.obtener_pieza(id_pieza)
 			nombre_pieza = str(datos.get("nombre", id_pieza))
-		btn.text = "%s\n[%s]" % [str(slot_def["corto"]), nombre_pieza]
+		btn.text = "%s\n[%s]" % [GameState.obtener_texto_slot(slot_key, true), nombre_pieza]
 
 		var seleccionada := (pos == _slot_seleccionado)
 		if seleccionada:
-			nombre_slot_activo = "%s (%d, %d): %s" % [str(slot_def["nombre"]), pos.x, pos.y, nombre_pieza]
+			nombre_slot_activo = "%s (%d, %d): %s" % [GameState.obtener_texto_slot(slot_key, false), pos.x, pos.y, nombre_pieza]
 			btn.modulate = Color(0.45, 0.92, 1.0)
 		elif id_pieza != "":
 			btn.modulate = Color(0.82, 0.98, 0.86)
 		else:
 			btn.modulate = Color(0.75, 0.78, 0.85)
 
-	_lbl_slot_activo.text = "Ranura activa: " + nombre_slot_activo
+	_lbl_slot_activo.text = GameState.tr_es_en("Ranura activa: ", "Active slot: ") + nombre_slot_activo
 	_btn_quitar.disabled = not ocupadas.has(_slot_seleccionado)
 
 
@@ -586,14 +693,14 @@ func _actualizar_metricas_y_validacion() -> void:
 	var tiene_rcs_fino := bool(resumen["tiene_rcs_fino"])
 	var modulos_iss: Array = resumen.get("modulos_iss", [])
 
-	_lbl_costo.text = "Costo: $%d / $%d" % [costo, GameState.presupuesto_max]
+	_lbl_costo.text = GameState.tr_es_en("Costo: $%d / $%d" % [costo, GameState.presupuesto_max], "Cost: $%d / $%d" % [costo, GameState.presupuesto_max])
 	_lbl_costo.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35) if costo > GameState.presupuesto_max else Color(0.85, 0.95, 0.88))
 	if _bar_costo != null:
 		_bar_costo.max_value = maxf(1.0, float(GameState.presupuesto_max))
 		_bar_costo.value = clampf(float(costo), 0.0, _bar_costo.max_value)
 		_bar_costo.modulate = Color(1.0, 0.4, 0.4) if costo > GameState.presupuesto_max else Color(0.35, 0.88, 0.68)
 
-	_lbl_masa.text = "Masa Total: %.0f kg / %.0f kg" % [masa, GameState.masa_maxima]
+	_lbl_masa.text = GameState.tr_es_en("Masa Total: %.0f kg / %.0f kg" % [masa, GameState.masa_maxima], "Total Mass: %.0f kg / %.0f kg" % [masa, GameState.masa_maxima])
 	_lbl_masa.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35) if masa > GameState.masa_maxima else Color(0.85, 0.95, 0.88))
 	if _bar_masa != null:
 		_bar_masa.max_value = maxf(1.0, GameState.masa_maxima)
@@ -601,32 +708,35 @@ func _actualizar_metricas_y_validacion() -> void:
 		_bar_masa.modulate = Color(1.0, 0.4, 0.4) if masa > GameState.masa_maxima else Color(0.35, 0.78, 0.98)
 
 	var signo_e := "+" if balance_e > 0.0 else ""
-	_lbl_energia_bal.text = "Balance Energético: %s%.1f /s" % [signo_e, balance_e]
+	_lbl_energia_bal.text = GameState.tr_es_en("Balance Energético: %s%.1f /s" % [signo_e, balance_e], "Power Balance: %s%.1f /s" % [signo_e, balance_e])
 	_lbl_energia_bal.add_theme_color_override("font_color", Color(1.0, 0.72, 0.25) if balance_e < 0.0 else Color(0.55, 0.95, 0.75))
 
-	_lbl_bateria.text = "Batería Total: %.0f u" % energia_max
-	_lbl_combustible.text = "Combustible: %.0f u" % comb_max
+	_lbl_bateria.text = GameState.tr_es_en("Batería Total: %.0f u" % energia_max, "Total Battery: %.0f u" % energia_max)
+	_lbl_combustible.text = GameState.tr_es_en("Combustible: %.0f u" % comb_max, "Fuel: %.0f u" % comb_max)
 	_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if comb_max <= 0.0 else Color(0.85, 0.9, 0.96))
 
-	var texto_rcs := "RCS Fino: SÍ" if tiene_rcs_fino else "RCS Fino: NO"
+	var texto_rcs := GameState.tr_es_en("RCS Fino: SÍ", "Fine RCS: YES") if tiene_rcs_fino else GameState.tr_es_en("RCS Fino: NO", "Fine RCS: NO")
 	var twr_mision: float = float(resumen.get("twr_mision", 0.0))
 	if GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro":
-		_lbl_empuje.text = "Empuje: %.0f N  (TWR Lunar: %.2f)" % [empuje, twr_mision]
+		_lbl_empuje.text = GameState.tr_es_en("Empuje: %.0f N  (TWR Lunar: %.2f)" % [empuje, twr_mision], "Thrust: %.0f N  (Lunar TWR: %.2f)" % [empuje, twr_mision])
 		_lbl_empuje.add_theme_color_override("font_color", Color(1.0, 0.42, 0.35) if twr_mision < 1.05 else Color(0.55, 0.95, 0.75))
 	else:
-		_lbl_empuje.text = "Empuje: %.0f N  (%s)" % [empuje, texto_rcs]
+		_lbl_empuje.text = GameState.tr_es_en("Empuje: %.0f N  (%s)" % [empuje, texto_rcs], "Thrust: %.0f N  (%s)" % [empuje, texto_rcs])
 		_lbl_empuje.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
-	_lbl_ciencia.text = "Ciencia Potencial: +%d" % ciencia
+	_lbl_ciencia.text = GameState.tr_es_en("Ciencia Potencial: +%d" % ciencia, "Potential Science: +%d" % ciencia)
 
-	var estado_com := "Estable"
+	var estado_com := GameState.tr_es_en("Estable", "Stable")
 	var color_com := Color(0.45, 0.95, 0.65)
 	if desvio_com >= 0.45:
-		estado_com = "Crítico (alto torque)"
+		estado_com = GameState.tr_es_en("Crítico (alto torque)", "Critical (high torque)")
 		color_com = Color(1.0, 0.32, 0.32)
 	elif desvio_com >= 0.2:
-		estado_com = "Asimétrico (provocará giro)"
+		estado_com = GameState.tr_es_en("Asimétrico (provocará giro)", "Asymmetric (causes spin)")
 		color_com = Color(1.0, 0.75, 0.25)
-	_lbl_com.text = "Centro de Masa: (%.2f, %.2f) | Desvío: %.2f [%s]" % [com.x, com.y, desvio_com, estado_com]
+	_lbl_com.text = GameState.tr_es_en(
+		"Centro de Masa: (%.2f, %.2f) | Desvío: %.2f [%s]" % [com.x, com.y, desvio_com, estado_com],
+		"Center of Mass: (%.2f, %.2f) | Offset: %.2f [%s]" % [com.x, com.y, desvio_com, estado_com]
+	)
 	_lbl_com.add_theme_color_override("font_color", color_com)
 
 	var tiene_patas := bool(resumen.get("tiene_patas", false))
@@ -643,9 +753,12 @@ func _actualizar_metricas_y_validacion() -> void:
 	var piezas_fragiles := int(resumen.get("piezas_fragiles", 0))
 	if GameState.mision_actual == "iss":
 		_lbl_modulos_iss.visible = true
-		var texto_modulos := "Módulos ISS: "
+		var texto_modulos := GameState.tr_es_en("Módulos ISS: ", "ISS Modules: ")
 		if modulos_iss.is_empty():
-			texto_modulos += "Ninguno (instala Energía, Habitación o Laboratorio)"
+			texto_modulos += GameState.tr_es_en(
+				"Ninguno (instala Energía, Habitación o Laboratorio)",
+				"None (install Power, Hab, or Lab)"
+			)
 			_lbl_modulos_iss.add_theme_color_override("font_color", Color(1.0, 0.75, 0.25))
 		else:
 			texto_modulos += ", ".join(modulos_iss)
@@ -654,26 +767,32 @@ func _actualizar_metricas_y_validacion() -> void:
 	elif GameState.mision_actual == "luna":
 		_lbl_modulos_iss.visible = true
 		if tiene_patas:
-			_lbl_modulos_iss.text = "Patas de Aterrizaje: %d instaladas (soporte 5.0 m/s)" % patas_count
+			_lbl_modulos_iss.text = GameState.tr_es_en(
+				"Patas de Aterrizaje: %d instaladas (soporte 5.0 m/s)" % patas_count,
+				"Landing Legs: %d installed (rated 5.0 m/s)" % patas_count
+			)
 			_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75))
 		else:
-			_lbl_modulos_iss.text = "Patas de Aterrizaje: Ninguna (límite impacto baja a 2.5 m/s)"
+			_lbl_modulos_iss.text = GameState.tr_es_en(
+				"Patas de Aterrizaje: Ninguna (límite impacto baja a 2.5 m/s)",
+				"Landing Legs: None (impact limit drops to 2.5 m/s)"
+			)
 			_lbl_modulos_iss.add_theme_color_override("font_color", Color(1.0, 0.75, 0.25))
 	elif GameState.mision_actual == "lado_oscuro":
 		_lbl_modulos_iss.visible = true
-		var rep_txt := "Repetidor: SÍ" if tiene_repetidor else "Repetidor: NO (apagón en sombra)"
-		var pat_txt := "%d Patas" % patas_count if tiene_patas else "Sin Patas"
+		var rep_txt := GameState.tr_es_en("Repetidor: SÍ", "Relay: YES") if tiene_repetidor else GameState.tr_es_en("Repetidor: NO (apagón en sombra)", "Relay: NO (shadow blackout)")
+		var pat_txt := GameState.tr_es_en("%d Patas" % patas_count, "%d Legs" % patas_count) if tiene_patas else GameState.tr_es_en("Sin Patas", "No Legs")
 		_lbl_modulos_iss.text = "%s  |  %s" % [rep_txt, pat_txt]
 		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if tiene_repetidor else Color(1.0, 0.75, 0.25))
 	elif GameState.mision_actual == "sol":
 		_lbl_modulos_iss.visible = true
-		var esc_txt := "Escudo Frontal: SÍ" if tiene_escudo_frontal else "Escudo Frontal: FALTA (0,1)"
-		_lbl_modulos_iss.text = "%s  |  Radiadores: -%.0f°C/s" % [esc_txt, enfriamiento]
+		var esc_txt := GameState.tr_es_en("Escudo Frontal: SÍ", "Front Shield: YES") if tiene_escudo_frontal else GameState.tr_es_en("Escudo Frontal: FALTA (0,1)", "Front Shield: MISSING (0,1)")
+		_lbl_modulos_iss.text = GameState.tr_es_en("%s  |  Radiadores: -%.0f°C/s" % [esc_txt, enfriamiento], "%s  |  Radiators: -%.0f°C/s" % [esc_txt, enfriamiento])
 		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if (tiene_escudo_frontal and tiene_radiador) else Color(1.0, 0.75, 0.25))
 	elif GameState.mision_actual == "marte":
 		_lbl_modulos_iss.visible = true
-		var para_txt := "Paracaídas: SÍ" if tiene_paracaidas else "Paracaídas: NO"
-		var comp_txt := "Lag %.1fs (Aviónica)" % latencia_seg if tiene_computadora else "Lag %.1fs (Sin PC)" % latencia_seg
+		var para_txt := GameState.tr_es_en("Paracaídas: SÍ", "Parachute: YES") if tiene_paracaidas else GameState.tr_es_en("Paracaídas: NO", "Parachute: NO")
+		var comp_txt := GameState.tr_es_en("Lag %.1fs (Aviónica)" % latencia_seg, "Lag %.1fs (Avionics)" % latencia_seg) if tiene_computadora else GameState.tr_es_en("Lag %.1fs (Sin PC)" % latencia_seg, "Lag %.1fs (No PC)" % latencia_seg)
 		_lbl_modulos_iss.text = "%s  |  %s" % [para_txt, comp_txt]
 		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if (tiene_paracaidas and tiene_computadora) else Color(1.0, 0.75, 0.25))
 	else:
@@ -686,42 +805,42 @@ func _actualizar_metricas_y_validacion() -> void:
 			mensajes.append("✗ " + str(err))
 		_lbl_validacion.add_theme_color_override("font_color", Color(1.0, 0.42, 0.42))
 	else:
-		mensajes.append("✓ Nave válida para lanzamiento.")
+		mensajes.append(GameState.tr_es_en("✓ Nave válida para lanzamiento.", "✓ Spacecraft valid for launch."))
 		if desvio_com >= 0.2:
-			mensajes.append("⚠ Nave asimétrica: el empuje inducirá rotación.")
+			mensajes.append(GameState.tr_es_en("⚠ Nave asimétrica: el empuje inducirá rotación.", "⚠ Asymmetric craft: thrust will induce rotation."))
 		if balance_e < 0.0:
-			mensajes.append("⚠ Balance energético negativo: vigila la batería.")
+			mensajes.append(GameState.tr_es_en("⚠ Balance energético negativo: vigila la batería.", "⚠ Negative power balance: watch the battery."))
 		if GameState.mision_actual == "iss" and not tiene_rcs_fino:
-			mensajes.append("⚠ Recomendado: Propulsores RCS Finos para acoplar < 0.5 m/s.")
+			mensajes.append(GameState.tr_es_en("⚠ Recomendado: Propulsores RCS Finos para acoplar < 0.5 m/s.", "⚠ Recommended: Fine RCS Thrusters to dock < 0.5 m/s."))
 		if GameState.mision_actual == "iss" and modulos_iss.is_empty():
-			mensajes.append("⚠ Sin módulo ISS equipado: equipa uno o carga el Preset ISS.")
+			mensajes.append(GameState.tr_es_en("⚠ Sin módulo ISS equipado: equipa uno o carga el Preset ISS.", "⚠ No ISS module equipped: install one or load the ISS Preset."))
 		if GameState.mision_actual == "luna" and not tiene_patas:
-			mensajes.append("⚠ Recomendado: instala Patas de Aterrizaje para resistir hasta 5.0 m/s.")
+			mensajes.append(GameState.tr_es_en("⚠ Recomendado: instala Patas de Aterrizaje para resistir hasta 5.0 m/s.", "⚠ Recommended: install Landing Legs to withstand up to 5.0 m/s."))
 		if (GameState.mision_actual == "luna" or GameState.mision_actual == "lado_oscuro") and twr_mision < 1.05:
-			mensajes.append("⚠ Empuje insuficiente (TWR %.2f): equipa Motor Químico o reduce masa." % twr_mision)
+			mensajes.append(GameState.tr_es_en("⚠ Empuje insuficiente (TWR %.2f): equipa Motor Químico o reduce masa." % twr_mision, "⚠ Insufficient thrust (TWR %.2f): equip Chemical Engine or reduce mass." % twr_mision))
 		if GameState.mision_actual == "lado_oscuro":
 			if not tiene_repetidor:
-				mensajes.append("⚠ Sin Satélite Repetidor: perderás telemetría (0% señal) detrás de la Luna.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Satélite Repetidor: perderás telemetría (0% señal) detrás de la Luna.", "⚠ No Relay Satellite: telemetry blacks out (0% signal) behind the Moon."))
 			if energia_max < 150.0:
-				mensajes.append("⚠ Batería baja para zona de sombra: considera añadir Batería Litio.")
+				mensajes.append(GameState.tr_es_en("⚠ Batería baja para zona de sombra: considera añadir Batería Litio.", "⚠ Low battery for shadow zone: consider adding Lithium Battery."))
 			if not tiene_patas:
-				mensajes.append("⚠ Sin Patas de Aterrizaje: descenso final en cara oculta será a < 2.5 m/s.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Patas de Aterrizaje: descenso final en cara oculta será a < 2.5 m/s.", "⚠ No Landing Legs: final far-side touchdown requires < 2.5 m/s."))
 		if GameState.mision_actual == "sol":
 			if not tiene_radiador:
-				mensajes.append("⚠ Sin Radiador Térmico: será difícil enfriar la sonda tras escanear.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Radiador Térmico: será difícil enfriar la sonda tras escanear.", "⚠ No Thermal Radiator: cooling after scanning will be difficult."))
 			if not tiene_espectrometro:
-				mensajes.append("⚠ Sin Espectrómetro: el escaneo lateral en perihelio será más lento.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Espectrómetro: el escaneo lateral en perihelio será más lento.", "⚠ No Spectrometer: lateral perihelion scanning will be slower."))
 			if piezas_fragiles > 0:
-				mensajes.append("⚠ Piezas frágiles expuestas (%d): evita Paneles Solares cerca del Sol." % piezas_fragiles)
+				mensajes.append(GameState.tr_es_en("⚠ Piezas frágiles expuestas (%d): evita Paneles Solares cerca del Sol." % piezas_fragiles, "⚠ Exposed fragile parts (%d): avoid Solar Panels near the Sun." % piezas_fragiles))
 		if GameState.mision_actual == "marte":
 			if not tiene_paracaidas:
-				mensajes.append("⚠ Sin Paracaídas Supersónico: la gravedad marciana (3.71 m/s²) exige frenado aerodinámico.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Paracaídas Supersónico: la gravedad marciana (3.71 m/s²) exige frenado aerodinámico.", "⚠ No Supersonic Parachute: Martian gravity (3.71 m/s²) demands aero braking."))
 			if not tiene_computadora:
-				mensajes.append("⚠ Sin Computadora de Vuelo: tendrás Input Lag completo de %.1fs al pilotar." % latencia_seg)
+				mensajes.append(GameState.tr_es_en("⚠ Sin Computadora de Vuelo: tendrás Input Lag completo de %.1fs al pilotar." % latencia_seg, "⚠ No Flight Computer: you will suffer full %.1fs Input Lag." % latencia_seg))
 			if not tiene_escudo:
-				mensajes.append("⚠ Sin Escudo Térmico: el roce atmosférico calentará la nave durante la caída.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Escudo Térmico: el roce atmosférico calentará la nave durante la caída.", "⚠ No Heat Shield: atmospheric drag will heat up the craft during descent."))
 			if not tiene_patas:
-				mensajes.append("⚠ Sin Patas de Aterrizaje: el límite seguro en Marte baja a 2.5 m/s.")
+				mensajes.append(GameState.tr_es_en("⚠ Sin Patas de Aterrizaje: el límite seguro en Marte baja a 2.5 m/s.", "⚠ No Landing Legs: safe Mars landing speed drops to 2.5 m/s."))
 		_lbl_validacion.add_theme_color_override("font_color", Color(0.55, 0.96, 0.68) if mensajes.size() == 1 else Color(1.0, 0.82, 0.35))
 
 	_lbl_validacion.text = "\n".join(mensajes)

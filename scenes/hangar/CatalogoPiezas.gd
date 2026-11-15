@@ -36,6 +36,20 @@ func _init(catalogo_override: Dictionary = {}) -> void:
 	_catalogo_personalizado = catalogo_override
 
 
+func _gs() -> Node:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		return (loop as SceneTree).root.get_node_or_null("GameState")
+	return null
+
+
+func _tr_es_en(es_text: String, en_text: String) -> String:
+	var gs := _gs()
+	if gs != null:
+		return gs.tr_es_en(es_text, en_text)
+	return es_text
+
+
 func obtener_catalogo() -> Dictionary:
 	if not _catalogo_personalizado.is_empty():
 		return _catalogo_personalizado
@@ -65,6 +79,10 @@ func obtener_pieza(id_pieza: String) -> Dictionary:
 	var entrada: Dictionary = catalogo[id_pieza].duplicate(true)
 	entrada["id"] = id_pieza
 	entrada["categoria"] = obtener_categoria_de_tipo(str(entrada.get("tipo", "")))
+	var gs := _gs()
+	if gs != null and _catalogo_personalizado.is_empty():
+		entrada["nombre"] = gs.obtener_texto_pieza(id_pieza, "nombre")
+		entrada["descripcion"] = gs.obtener_texto_pieza(id_pieza, "descripcion")
 	return entrada
 
 
@@ -121,13 +139,13 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 	var empuje := float(datos.get("empuje", 0.0))
 	if empuje > 0.0:
 		if bool(datos.get("es_rcs_fino", false)):
-			partes.append("Emp %.0f (RCS Fino)" % empuje)
+			partes.append(_tr_es_en("Emp %.0f (RCS Fino)" % empuje, "Thrust %.0f (Fine RCS)" % empuje))
 		else:
-			partes.append("Emp %.0f" % empuje)
+			partes.append(_tr_es_en("Emp %.0f" % empuje, "Thrust %.0f" % empuje))
 
 	var comb := float(datos.get("capacidad_comb", 0.0))
 	if comb > 0.0:
-		partes.append("Comb +%.0f" % comb)
+		partes.append(_tr_es_en("Comb +%.0f" % comb, "Fuel +%.0f" % comb))
 
 	var bat := float(datos.get("capacidad_bat", 0.0))
 	if bat > 0.0:
@@ -136,19 +154,19 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 	var energia := float(datos.get("energia", 0.0))
 	if not is_zero_approx(energia):
 		var signo := "+" if energia > 0.0 else ""
-		partes.append("E %s%.0f/s" % [signo, energia])
+		partes.append(_tr_es_en("E %s%.0f/s" % [signo, energia], "Pwr %s%.0f/s" % [signo, energia]))
 
 	var ciencia := int(datos.get("ciencia", 0))
 	if ciencia > 0:
-		partes.append("Ciencia +%d" % ciencia)
+		partes.append(_tr_es_en("Ciencia +%d" % ciencia, "Science +%d" % ciencia))
 
 	var amort := float(datos.get("amortiguacion", 0.0))
 	if amort > 0.0:
-		partes.append("Soporta %.1f m/s" % amort)
+		partes.append(_tr_es_en("Soporta %.1f m/s" % amort, "Survives %.1f m/s" % amort))
 
 	var enf := float(datos.get("enfriamiento", 0.0))
 	if enf > 0.0:
-		partes.append("Disipa -%.0f°C/s" % enf)
+		partes.append(_tr_es_en("Disipa -%.0f°C/s" % enf, "Cools -%.0f°C/s" % enf))
 
 	var frenado := float(datos.get("frenado_aero", 0.0))
 	if frenado > 0.0:
@@ -164,51 +182,76 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 func formatear_detalle(id_pieza: String) -> String:
 	var datos := obtener_pieza(id_pieza)
 	if datos.is_empty():
-		return "Selecciona una pieza del catálogo."
+		return _tr_es_en("Selecciona una pieza del catálogo.", "Select a part from the catalog.")
+
+	var gs := _gs()
+	var cat_id := str(datos.get("categoria", ""))
+	var cat_nombre: String = str(gs.obtener_nombre_categoria(cat_id)) if gs != null else cat_id
 
 	var lineas: Array[String] = []
-	lineas.append("%s [%s]" % [str(datos.get("nombre", id_pieza)), str(datos.get("categoria", ""))])
-	lineas.append("Costo: $%d   |   Masa: %.0f kg" % [int(datos.get("costo", 0)), float(datos.get("masa", 0.0))])
+	lineas.append("%s [%s]" % [str(datos.get("nombre", id_pieza)), cat_nombre])
+	lineas.append(_tr_es_en(
+		"Costo: $%d   |   Masa: %.0f kg" % [int(datos.get("costo", 0)), float(datos.get("masa", 0.0))],
+		"Cost: $%d   |   Mass: %.0f kg" % [int(datos.get("costo", 0)), float(datos.get("masa", 0.0))]
+	))
 
 	var empuje := float(datos.get("empuje", 0.0))
 	if empuje > 0.0:
 		var extra_rcs := ""
 		if bool(datos.get("es_rcs_fino", false)):
-			extra_rcs = " (Modo Fino: %.0f N)" % float(datos.get("empuje_fino", 90.0))
-		lineas.append("Empuje: %.0f N%s   |   Consumo Comb.: %.1f/s" % [
-			empuje,
-			extra_rcs,
-			float(datos.get("consumo_comb", 0.0))
-		])
+			extra_rcs = _tr_es_en(
+				" (Modo Fino: %.0f N)" % float(datos.get("empuje_fino", 90.0)),
+				" (Fine Mode: %.0f N)" % float(datos.get("empuje_fino", 90.0))
+			)
+		lineas.append(_tr_es_en(
+			"Empuje: %.0f N%s   |   Consumo Comb.: %.1f/s" % [
+				empuje,
+				extra_rcs,
+				float(datos.get("consumo_comb", 0.0))
+			],
+			"Thrust: %.0f N%s   |   Fuel Burn: %.1f/s" % [
+				empuje,
+				extra_rcs,
+				float(datos.get("consumo_comb", 0.0))
+			]
+		))
 
 	var comb := float(datos.get("capacidad_comb", 0.0))
 	if comb > 0.0:
-		lineas.append("Capacidad de Combustible: +%.0f" % comb)
+		lineas.append(_tr_es_en("Capacidad de Combustible: +%.0f" % comb, "Fuel Capacity: +%.0f" % comb))
 
 	var bat := float(datos.get("capacidad_bat", 0.0))
 	if bat > 0.0:
-		lineas.append("Capacidad de Batería: +%.0f" % bat)
+		lineas.append(_tr_es_en("Capacidad de Batería: +%.0f" % bat, "Battery Capacity: +%.0f" % bat))
 
 	var energia := float(datos.get("energia", 0.0))
 	if not is_zero_approx(energia):
 		var signo := "+" if energia > 0.0 else ""
-		lineas.append("Balance Eléctrico: %s%.1f /s" % [signo, energia])
+		lineas.append(_tr_es_en("Balance Eléctrico: %s%.1f /s" % [signo, energia], "Power Balance: %s%.1f /s" % [signo, energia]))
 
 	var calor := float(datos.get("resistencia_calor", 0.0))
 	if calor > 0.0:
-		lineas.append("Resistencia Térmica: %.0f" % calor)
+		lineas.append(_tr_es_en("Resistencia Térmica: %.0f" % calor, "Thermal Resistance: %.0f" % calor))
 
 	var ciencia := int(datos.get("ciencia", 0))
 	if ciencia > 0:
-		lineas.append("Aporte Científico: +%d" % ciencia)
+		lineas.append(_tr_es_en("Aporte Científico: +%d" % ciencia, "Science Value: +%d" % ciencia))
 
 	var fase_iss := str(datos.get("fase_iss", ""))
 	if fase_iss != "":
-		lineas.append("Fase ISS requerida: %s" % fase_iss.capitalize())
+		var fase_txt := fase_iss.capitalize()
+		match fase_iss:
+			"energia":
+				fase_txt = _tr_es_en("Energía", "Power")
+			"comunicaciones":
+				fase_txt = _tr_es_en("Comunicaciones", "Comms")
+			"ciencia":
+				fase_txt = _tr_es_en("Ciencia", "Science")
+		lineas.append(_tr_es_en("Fase ISS requerida: %s" % fase_txt, "Required ISS Phase: %s" % fase_txt))
 
 	var amort := float(datos.get("amortiguacion", 0.0))
 	if amort > 0.0:
-		lineas.append("Amortiguación de aterrizaje: hasta %.1f m/s" % amort)
+		lineas.append(_tr_es_en("Amortiguación de aterrizaje: hasta %.1f m/s" % amort, "Landing Cushioning: up to %.1f m/s" % amort))
 
 	var desc := str(datos.get("descripcion", ""))
 	if desc != "":

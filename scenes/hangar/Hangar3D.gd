@@ -13,15 +13,15 @@ const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, 0.05, 6.2)
 const CAM_TARGET: Vector3 = Vector3(0.0, -0.05, 0.0)
 
 const SLOTS_DEFINICION: Array[Dictionary] = [
-	{"pos": Vector2i(0, 0), "nombre": "Núcleo", "corto": "NÚC", "principal": true},
-	{"pos": Vector2i(0, 1), "nombre": "Arriba", "corto": "ARR", "principal": true},
-	{"pos": Vector2i(0, -1), "nombre": "Abajo", "corto": "ABA", "principal": true},
-	{"pos": Vector2i(-1, 0), "nombre": "Izquierda", "corto": "IZQ", "principal": true},
-	{"pos": Vector2i(1, 0), "nombre": "Derecha", "corto": "DER", "principal": true},
-	{"pos": Vector2i(-1, 1), "nombre": "Sup. Izq.", "corto": "S.I.", "principal": false},
-	{"pos": Vector2i(1, 1), "nombre": "Sup. Der.", "corto": "S.D.", "principal": false},
-	{"pos": Vector2i(-1, -1), "nombre": "Inf. Izq.", "corto": "I.I.", "principal": false},
-	{"pos": Vector2i(1, -1), "nombre": "Inf. Der.", "corto": "I.D.", "principal": false}
+	{"pos": Vector2i(0, 0), "key": "core", "nombre": "Núcleo", "corto": "NÚC", "principal": true},
+	{"pos": Vector2i(0, 1), "key": "top", "nombre": "Arriba", "corto": "ARR", "principal": true},
+	{"pos": Vector2i(0, -1), "key": "bottom", "nombre": "Abajo", "corto": "ABA", "principal": true},
+	{"pos": Vector2i(-1, 0), "key": "left", "nombre": "Izquierda", "corto": "IZQ", "principal": true},
+	{"pos": Vector2i(1, 0), "key": "right", "nombre": "Derecha", "corto": "DER", "principal": true},
+	{"pos": Vector2i(-1, 1), "key": "tl", "nombre": "Sup. Izq.", "corto": "S.I.", "principal": false},
+	{"pos": Vector2i(1, 1), "key": "tr", "nombre": "Sup. Der.", "corto": "S.D.", "principal": false},
+	{"pos": Vector2i(-1, -1), "key": "bl", "nombre": "Inf. Izq.", "corto": "I.I.", "principal": false},
+	{"pos": Vector2i(1, -1), "key": "br", "nombre": "Inf. Der.", "corto": "I.D.", "principal": false}
 ]
 
 @onready var camera: Camera3D = $Camera3D
@@ -47,6 +47,8 @@ func _ready() -> void:
 	_construir_marcadores_ranuras()
 	if not GameState.stats_actualizados.is_connected(_on_stats_actualizados):
 		GameState.stats_actualizados.connect(_on_stats_actualizados)
+	if not GameState.idioma_cambiado.is_connected(_on_idioma_cambiado):
+		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
 	camera.position = CAM_INGENIERIA_POS
 	camera.look_at(CAM_TARGET, Vector3.UP)
 	actualizar_vista_nave()
@@ -121,6 +123,11 @@ func obtener_definiciones_ranuras() -> Array[Dictionary]:
 
 func _on_stats_actualizados() -> void:
 	actualizar_vista_nave()
+
+
+func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
+	_actualizar_etiquetas_ranuras()
+	_actualizar_marcador_com()
 
 
 func actualizar_vista_nave() -> void:
@@ -207,7 +214,8 @@ func _construir_marcadores_ranuras() -> void:
 		contenedor.add_child(mesh_inst)
 
 		var etiqueta := Label3D.new()
-		etiqueta.text = str(slot["corto"])
+		var slot_key := str(slot.get("key", "core"))
+		etiqueta.text = GameState.obtener_texto_slot(slot_key, true)
 		etiqueta.font_size = 24
 		etiqueta.pixel_size = 0.004
 		etiqueta.position = Vector3(0.0, 0.0, 0.46)
@@ -219,8 +227,18 @@ func _construir_marcadores_ranuras() -> void:
 		_slot_visuals[pos] = {
 			"mesh": mesh_inst,
 			"label": etiqueta,
-			"mat": mat
+			"mat": mat,
+			"key": slot_key
 		}
+
+
+func _actualizar_etiquetas_ranuras() -> void:
+	for pos in _slot_visuals.keys():
+		var info: Dictionary = _slot_visuals[pos]
+		var label: Label3D = info["label"]
+		var slot_key := str(info.get("key", "core"))
+		if label != null:
+			label.text = GameState.obtener_texto_slot(slot_key, true)
 
 
 func _actualizar_estilos_ranuras() -> void:
