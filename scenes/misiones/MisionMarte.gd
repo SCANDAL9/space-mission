@@ -7,6 +7,7 @@ extends Node3D
 ## and real Earth-Mars command latency handled in ControlVuelo.gd.
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -57,7 +58,10 @@ func _ready() -> void:
 	var lag: float = float(GameState.marte_progreso.get("latencia_seg", 1.5))
 	var limite := _obtener_limite_aterrizaje()
 	GameState.emitir_alerta(
-		"Entrada en Marte (3.71 m/s², lag %.1fs): Despliega paracaídas [P / ○] y aterriza a < %.1f m/s." % [lag, limite],
+		GameState.tr_es_en(
+			"Entrada en Marte (3.71 m/s², lag %.1fs): Despliega paracaídas [P / ○] y aterriza a < %.1f m/s.",
+			"Mars Entry (3.71 m/s², %.1fs lag): Deploy chute [P / ○] and touch down under %.1f m/s."
+		) % [lag, limite],
 		"info"
 	)
 
@@ -306,23 +310,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func attempt_deploy_parachute(immediate: bool = false) -> Dictionary:
 	if mision_terminada:
-		return {"deployed": false, "pending": false, "motivo": "Misión finalizada."}
+		return {"deployed": false, "pending": false, "motivo": GameState.tr_es_en("Misión finalizada.", "Mission ended.")}
 	if not bool(GameState.marte_progreso.get("tiene_paracaidas", false)):
-		GameState.emitir_alerta("No hay Paracaídas Supersónico equipado en esta nave.", "danger")
-		return {"deployed": false, "pending": false, "motivo": "Sin paracaídas equipado."}
+		GameState.emitir_alerta(GameState.tr_es_en("No hay Paracaídas Supersónico equipado en esta nave.", "No Supersonic Parachute equipped on this ship."), "danger")
+		return {"deployed": false, "pending": false, "motivo": GameState.tr_es_en("Sin paracaídas equipado.", "No parachute equipped.")}
 	if bool(GameState.marte_progreso.get("paracaidas_desplegado", false)):
-		return {"deployed": true, "pending": false, "motivo": "Paracaídas ya desplegado."}
+		return {"deployed": true, "pending": false, "motivo": GameState.tr_es_en("Paracaídas ya desplegado.", "Parachute already deployed.")}
 
 	if immediate:
 		_activar_paracaidas_ahora()
-		return {"deployed": true, "pending": false, "motivo": "Paracaídas desplegado."}
+		return {"deployed": true, "pending": false, "motivo": GameState.tr_es_en("Paracaídas desplegado.", "Parachute deployed.")}
 
 	if not bool(GameState.marte_progreso.get("despliegue_pendiente", false)):
 		var retardo: float = float(GameState.marte_progreso.get("latencia_seg", 1.5)) * 0.5
 		GameState.marte_progreso["despliegue_pendiente"] = true
 		GameState.marte_progreso["despliegue_timer"] = retardo
-		GameState.emitir_alerta("Señal de paracaídas enviada (llegada en %.2fs)..." % retardo, "info")
-	return {"deployed": false, "pending": true, "motivo": "Despliegue en tránsito Tierra-Marte."}
+		GameState.emitir_alerta(GameState.tr_es_en("Señal de paracaídas enviada (llegada en %.2fs)...", "Parachute signal sent (arrival in %.2fs)...") % retardo, "info")
+	return {"deployed": false, "pending": true, "motivo": GameState.tr_es_en("Despliegue en tránsito Tierra-Marte.", "Deploy signal in Earth-Mars transit.")}
 
 
 func _activar_paracaidas_ahora() -> void:
@@ -337,9 +341,12 @@ func _activar_paracaidas_ahora() -> void:
 
 	var alt := get_altitud()
 	GameState.registrar_decision(
-		"Paracaídas Supersónico desplegado a %.1f m de altitud: frenado aerodinámico activado." % alt
+		GameState.tr_es_en(
+			"Paracaídas Supersónico desplegado a %.1f m de altitud: frenado aerodinámico activado.",
+			"Supersonic Parachute deployed at %.1f m altitude: aerodynamic braking active."
+		) % alt
 	)
-	GameState.emitir_alerta("¡Paracaídas desplegado! Frenado atmosférico activo.", "info")
+	GameState.emitir_alerta(GameState.tr_es_en("¡Paracaídas desplegado! Frenado atmosférico activo.", "Parachute deployed! Atmospheric drag active."), "info")
 	GameState.stats_actualizados.emit()
 
 
@@ -364,7 +371,7 @@ func _physics_process(delta: float) -> void:
 
 	if altitud <= 16.0 and not _aviso_paracaidas_enviado and bool(GameState.marte_progreso.get("tiene_paracaidas", false)) and not bool(GameState.marte_progreso.get("paracaidas_desplegado", false)):
 		_aviso_paracaidas_enviado = true
-		GameState.emitir_alerta("Atmósfera densa: ¡Pulsa [P] o [○] para abrir el paracaídas!", "warning")
+		GameState.emitir_alerta(GameState.tr_es_en("Atmósfera densa: ¡Pulsa [P] o [○] para abrir el paracaídas!", "Dense atmosphere: Press [P] or [○] to open parachute!"), "warning")
 
 	var vel_actual := _obtener_velocidad_vector2()
 	var rapidez := vel_actual.length()
@@ -451,18 +458,21 @@ func _actualizar_calor_atmosferico(rapidez: float, densidad: float, delta: float
 
 	if temp >= 720.0 and not _aviso_calor_enviado:
 		_aviso_calor_enviado = true
-		GameState.emitir_alerta("¡Fricción atmosférica elevada (%.0f°C)! Frena o despliega el paracaídas." % temp, "warning")
+		GameState.emitir_alerta(GameState.tr_es_en("¡Fricción atmosférica elevada (%.0f°C)! Frena o despliega el paracaídas.", "High entry friction (%.0f°C)! Brake or deploy parachute.") % temp, "warning")
 
 	if temp >= TEMP_CRITICA_MARTE:
 		_tiempo_sobre_critica += delta
 		if _tiempo_sobre_critica >= 0.85 and not mision_terminada:
 			mision_terminada = true
 			GameState.registrar_decision(
-				"Fallo térmico en entrada marciana (%.0f°C > 1000°C): faltó Escudo Térmico o frenado a tiempo." % temp
+				GameState.tr_es_en(
+					"Fallo térmico en entrada marciana (%.0f°C > 1000°C): faltó Escudo Térmico o frenado a tiempo.",
+					"Thermal failure during Mars entry (%.0f°C > 1000°C): missing Heat Shield or timely braking."
+				) % temp
 			)
-			GameState.emitir_alerta("¡FALLO CRÍTICO! Casco fundido en entrada atmosférica.", "danger")
+			GameState.emitir_alerta(GameState.tr_es_en("¡FALLO CRÍTICO! Casco fundido en entrada atmosférica.", "CRITICAL FAILURE! Hull melted during atmospheric entry."), "danger")
 			GameState.finalizar_mision(false, {
-				"motivo": "Sobrecalentamiento por fricción atmosférica (%.0f°C)." % temp,
+				"motivo": GameState.tr_es_en("Sobrecalentamiento por fricción atmosférica (%.0f°C).", "Atmospheric friction overheating (%.0f°C).") % temp,
 				"temp_pico": GameState.marte_progreso.get("temp_pico", temp),
 				"paracaidas_desplegado": GameState.marte_progreso.get("paracaidas_desplegado", false),
 				"latencia_seg": GameState.marte_progreso.get("latencia_seg", 1.5)
@@ -546,13 +556,13 @@ func _procesar_impacto_duro(vel_impacto: float, limite: float) -> void:
 	GameState.luna_progreso["velocidad_impacto_final"] = vel_impacto
 	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
 	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
-		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, "Impacto en Marte")
+		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, GameState.tr_es_en("Impacto en Marte", "Mars impact"))
 		if not bool(res.get("destruida", false)) and jugador is RigidBody3D:
 			var rb := jugador as RigidBody3D
 			rb.linear_velocity = Vector3(rb.linear_velocity.x * 0.4, 1.35, 0.0)
 	else:
-		GameState.registrar_decision("Impacto en Marte a %.2f m/s superó %.2f m/s." % [vel_impacto, limite])
-		GameState.finalizar_mision(false, {"motivo": "Aterrizaje demasiado brusco en Marte (%.2f m/s)." % vel_impacto})
+		GameState.registrar_decision(GameState.tr_es_en("Impacto en Marte a %.2f m/s superó %.2f m/s.", "Mars impact at %.2f m/s exceeded %.2f m/s.") % [vel_impacto, limite])
+		GameState.finalizar_mision(false, {"motivo": GameState.tr_es_en("Aterrizaje demasiado brusco en Marte (%.2f m/s).", "Landing too hard on Mars (%.2f m/s).") % vel_impacto})
 
 
 func _procesar_volcadura(tilt_rad: float) -> void:
@@ -560,10 +570,13 @@ func _procesar_volcadura(tilt_rad: float) -> void:
 		return
 	mision_terminada = true
 	var grados := rad_to_deg(tilt_rad)
-	GameState.registrar_decision("La nave volcó al tocar Marte (inclinación %.0f°): mantén estabilidad con paracaídas o Q/E." % grados)
-	GameState.emitir_alerta("¡Nave volcada en superficie marciana (%.0f°)!" % grados, "danger")
+	GameState.registrar_decision(GameState.tr_es_en(
+		"La nave volcó al tocar Marte (inclinación %.0f°): mantén estabilidad con paracaídas o Q/E.",
+		"Spacecraft tipped over on Mars (tilt %.0f°): stabilize with parachute or Q/E."
+	) % grados)
+	GameState.emitir_alerta(GameState.tr_es_en("¡Nave volcada en superficie marciana (%.0f°)!", "Spacecraft tipped over on Mars surface (%.0f°)!") % grados, "danger")
 	GameState.finalizar_mision(false, {
-		"motivo": "Nave volcada al aterrizar en Marte con %.0f° de inclinación." % grados,
+		"motivo": GameState.tr_es_en("Nave volcada al aterrizar en Marte con %.0f° de inclinación.", "Spacecraft tipped over on Mars touchdown at %.0f° tilt.") % grados,
 		"velocidad_aterrizaje": _obtener_velocidad_vector2().length()
 	})
 
@@ -591,19 +604,36 @@ func _completar_aterrizaje_marte(vel_impacto: float) -> void:
 	var total_ciencia := ciencia_base + bonus_pad + bonus_para + bonus_patas + bonus_comp
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + total_ciencia
 
-	var zona_txt := "en Cráter Jezero" if en_plataforma else "fuera de la plataforma (suelo marciano)"
+	var zona_txt := GameState.tr_es_en("en Cráter Jezero", "in Jezero Crater") if en_plataforma else GameState.tr_es_en("fuera de la plataforma (suelo marciano)", "off-pad (Martian regolith)")
 	GameState.registrar_decision(
-		"Descenso en Marte exitoso %s a %.2f m/s (+%d Ciencia)." % [zona_txt, vel_impacto, total_ciencia]
+		GameState.tr_es_en("Descenso en Marte exitoso %s a %.2f m/s (+%d Ciencia).", "Successful Mars descent %s at %.2f m/s (+%d Science).") % [zona_txt, vel_impacto, total_ciencia]
 	)
-	GameState.emitir_alerta("¡Aterrizaje en Marte completado! Datos atmosféricos transmitidos.", "info")
+	GameState.emitir_alerta(GameState.tr_es_en("¡Aterrizaje en Marte completado! Datos atmosféricos transmitidos.", "Mars touchdown complete! Atmospheric telemetry transmitted."), "info")
 	GameState.finalizar_mision(true, {
-		"motivo": "Aterrizaje controlado en Marte (%s) a %.2f m/s." % [zona_txt, vel_impacto],
+		"motivo": GameState.tr_es_en("Aterrizaje controlado en Marte (%s) a %.2f m/s.", "Controlled Mars touchdown (%s) at %.2f m/s.") % [zona_txt, vel_impacto],
 		"en_plataforma": en_plataforma,
 		"patas_intactas": patas_ok,
 		"paracaidas_desplegado": para_ok,
 		"latencia_seg": GameState.marte_progreso.get("latencia_seg", 1.5),
 		"velocidad_aterrizaje": vel_impacto
 	})
+
+
+func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
+	if mision_terminada or nave == null:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": false}
+	var alt := get_altitud()
+	if bool(GameState.marte_progreso.get("tiene_paracaidas", false)) and not bool(GameState.marte_progreso.get("paracaidas_desplegado", false)) and not bool(GameState.marte_progreso.get("despliegue_pendiente", false)) and alt <= 18.5:
+		attempt_deploy_parachute(false)
+	var err_x := -nave.global_position.x
+	if alt <= 0.25 and absf(err_x) < 2.0 and nave.linear_velocity.length() < 1.2:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": true}
+	var vx := clampf(err_x * 0.65, -2.0, 2.0)
+	var para_abierto := bool(GameState.marte_progreso.get("paracaidas_desplegado", false))
+	var vy := -2.2 if para_abierto else -1.8
+	if alt <= 4.5:
+		vy = -1.35
+	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, false, false, 1.35 if not para_abierto else 0.55)
 
 
 func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:

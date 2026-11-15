@@ -6,6 +6,7 @@ extends Node3D
 ## and updating station mass, center of mass, and rotational inertia.
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -80,7 +81,10 @@ func _ready() -> void:
 		GameState.mision_finalizada.connect(_on_mision_finalizada)
 
 	GameState.emitir_alerta(
-		"Órbita ISS (0G): Alinea con el puerto iluminado y acopla a < %.2f m/s." % velocidad_limite_dock,
+		GameState.tr_es_en(
+			"Órbita ISS (0G): Alinea con el puerto iluminado y acopla a < %.2f m/s.",
+			"ISS Orbit (0G): Align with lit port and dock below %.2f m/s."
+		) % velocidad_limite_dock,
 		"info"
 	)
 
@@ -480,8 +484,14 @@ func _actualizar_telemetria_orbital(delta: float) -> void:
 		_tip_aproximacion_mostrado = true
 		var hay_mando := not Input.get_connected_joypads().is_empty()
 		var tecla_fino := "Shift / □" if hay_mando else "Shift"
-		var tecla_freno := "Espacio / ✕" if hay_mando else "Espacio"
-		GameState.emitir_alerta("Cerca del puerto: activa RCS Fino [%s] y frena con [%s] a < %.2f m/s." % [tecla_fino, tecla_freno, velocidad_limite_dock], "warning")
+		var tecla_freno := GameState.tr_es_en("Espacio / ✕", "Space / ✕") if hay_mando else GameState.tr_es_en("Espacio", "Space")
+		GameState.emitir_alerta(
+			GameState.tr_es_en(
+				"Cerca del puerto: activa RCS Fino [%s] y frena con [%s] a < %.2f m/s.",
+				"Near port: enable Fine RCS [%s] and brake with [%s] below %.2f m/s."
+			) % [tecla_fino, tecla_freno, velocidad_limite_dock],
+			"warning"
+		)
 
 	telemetria_sync_timer += delta
 	if telemetria_sync_timer >= 0.1:
@@ -620,15 +630,19 @@ func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
 		var ciencia_ganada := ciencia_base + 30
 		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_ganada
 		GameState.registrar_decision(
-			"Fase %d (%s) acoplada a %.2f m/s con módulo propio en Hangar (+%d Ciencia). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f)."
-			% [fase_actual_idx + 1, titulo, rel_speed, ciencia_ganada, masa_total_estacion, nuevo_com.x, nuevo_com.y]
+			GameState.tr_es_en(
+				"Fase %d (%s) acoplada a %.2f m/s con módulo propio en Hangar (+%d Ciencia). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f).",
+				"Phase %d (%s) docked at %.2f m/s with Hangar module (+%d Science). New ISS mass: %.0f kg, CoM: (%.2f, %.2f)."
+			) % [fase_actual_idx + 1, titulo, rel_speed, ciencia_ganada, masa_total_estacion, nuevo_com.x, nuevo_com.y]
 		)
 	else:
 		var ciencia_orbita := 20
 		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_orbita
 		GameState.registrar_decision(
-			"Fase %d (%s) acoplada a %.2f m/s usando módulo de reserva orbital (+%d Ciencia; no equipado en Hangar). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f)."
-			% [fase_actual_idx + 1, titulo, rel_speed, ciencia_orbita, masa_total_estacion, nuevo_com.x, nuevo_com.y]
+			GameState.tr_es_en(
+				"Fase %d (%s) acoplada a %.2f m/s usando módulo de reserva orbital (+%d Ciencia; no equipado en Hangar). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f).",
+				"Phase %d (%s) docked at %.2f m/s using orbital spare module (+%d Science; not equipped in Hangar). New ISS mass: %.0f kg, CoM: (%.2f, %.2f)."
+			) % [fase_actual_idx + 1, titulo, rel_speed, ciencia_orbita, masa_total_estacion, nuevo_com.x, nuevo_com.y]
 		)
 
 	# 4. Record completion and advance phase
@@ -641,7 +655,7 @@ func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
 	_separar_jugador_suavemente(puerto)
 	_actualizar_estado_puertos()
 
-	GameState.emitir_alerta("¡Módulo %s acoplado con precisión!" % fase, "info")
+	GameState.emitir_alerta(GameState.tr_es_en("¡Módulo %s acoplado con precisión!", "Module %s docked accurately!") % fase, "info")
 	GameState.stats_actualizados.emit()
 
 	# 5. Finish mission when all 3 phases complete
@@ -654,12 +668,17 @@ func _procesar_exceso_velocidad(cfg: Dictionary, rel_speed: float) -> void:
 	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
 
 	GameState.emitir_alerta(
-		"¡Velocidad excesiva (%.2f m/s)! Límite de acoplamiento: %.2f m/s." % [rel_speed, velocidad_limite_dock],
+		GameState.tr_es_en(
+			"¡Velocidad excesiva (%.2f m/s)! Límite de acoplamiento: %.2f m/s.",
+			"Excessive speed (%.2f m/s)! Docking limit: %.2f m/s."
+		) % [rel_speed, velocidad_limite_dock],
 		"danger"
 	)
 	GameState.registrar_decision(
-		"Intento de acoplamiento brusco en fase '%s' a %.2f m/s (límite %.2f m/s): rebote orbital y daño estructural."
-		% [fase, rel_speed, velocidad_limite_dock]
+		GameState.tr_es_en(
+			"Intento de acoplamiento brusco en fase '%s' a %.2f m/s (límite %.2f m/s): rebote orbital y daño estructural.",
+			"Hard docking attempt in phase '%s' at %.2f m/s (limit %.2f m/s): orbital bounce and structural damage."
+		) % [fase, rel_speed, velocidad_limite_dock]
 	)
 
 	_aplicar_dano_acoplamiento(rel_speed)
@@ -676,12 +695,33 @@ func _procesar_exceso_velocidad(cfg: Dictionary, rel_speed: float) -> void:
 func _aplicar_dano_acoplamiento(rel_speed: float) -> void:
 	if jugador == null:
 		return
-	var mensaje := "Acoplamiento ISS excedió %.2f m/s" % velocidad_limite_dock
+	var mensaje := GameState.tr_es_en("Acoplamiento ISS excedió %.2f m/s", "ISS docking exceeded %.2f m/s") % velocidad_limite_dock
 	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
 	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
 		_llamar_evaluar_impacto(sistema_danos, rel_speed, mensaje)
 	elif jugador.has_method("evaluar_impacto"):
 		_llamar_evaluar_impacto(jugador, rel_speed, mensaje)
+
+
+func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
+	if mision_terminada or nave == null or fase_actual_idx >= puertos_nodos.size():
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": true}
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
+	var puerto_pos := get_active_port_position()
+	var normal := _obtener_normal_mundo_puerto(puerto)
+	var delta_vec := Vector2(puerto_pos.x - nave.global_position.x, puerto_pos.y - nave.global_position.y)
+	var dist := delta_vec.length()
+	var est_offset := Vector2(estacion_body.global_position.x, estacion_body.global_position.y) - Vector2(nave.global_position.x, nave.global_position.y)
+	var target_pt := puerto_pos
+	# Si está del otro lado de la estación, rodear pasando por el punto exterior del puerto activo
+	if dist > 2.2 and delta_vec.normalized().dot(est_offset.normalized()) > 0.65 and dist > est_offset.length():
+		target_pt = puerto_pos + normal * 3.2
+	var to_target := Vector2(target_pt.x - nave.global_position.x, target_pt.y - nave.global_position.y)
+	var d := to_target.length()
+	var fine := dist < 2.6
+	var max_v: float = 0.34 if fine else clampf(d * 0.45, 0.45, 2.2)
+	var vel_deseada := to_target.normalized() * minf(max_v, d * 0.85) if d > 0.02 else Vector2.ZERO
+	return ControlVueloScript.calcular_autopiloto_velocidad(nave, vel_deseada, 0.0, fine, false, 0.0)
 
 
 func _llamar_evaluar_impacto(target: Object, rel_speed: float, mensaje: String) -> void:
@@ -726,11 +766,13 @@ func _finalizar_ensamblaje_exitoso(masa_estacion: float, com_estacion: Vector2) 
 	var bonus_final := 100
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + bonus_final
 	GameState.registrar_decision(
-		"Ensamblaje ISS completado en 0G (3/3 fases). Masa final estación: %.0f kg | Centro de masa: (%.2f, %.2f) | Bonus +%d Ciencia."
-		% [masa_estacion, com_estacion.x, com_estacion.y, bonus_final]
+		GameState.tr_es_en(
+			"Ensamblaje ISS completado en 0G (3/3 fases). Masa final estación: %.0f kg | Centro de masa: (%.2f, %.2f) | Bonus +%d Ciencia.",
+			"ISS Assembly completed in 0G (3/3 phases). Final station mass: %.0f kg | Center of Mass: (%.2f, %.2f) | Bonus +%d Science."
+		) % [masa_estacion, com_estacion.x, com_estacion.y, bonus_final]
 	)
 	GameState.finalizar_mision(true, {
-		"motivo": "Estación ISS ensamblada con éxito en 0G.",
+		"motivo": GameState.tr_es_en("Estación ISS ensamblada con éxito en 0G.", "ISS Station assembled successfully in 0G."),
 		"fases_completadas": fases_completadas.size(),
 		"estacion_masa": masa_estacion,
 		"estacion_centro_masa": com_estacion

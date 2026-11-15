@@ -6,6 +6,7 @@ extends Node3D
 ## crossing without a relay triggers a signal blackout (0% / blind flight).
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -59,12 +60,18 @@ func _ready() -> void:
 	var tiene_rep := bool(GameState.oscuro_progreso.get("repetidor_equipado", false))
 	if tiene_rep:
 		GameState.emitir_alerta(
-			"Cara Oculta: pulsa [R] para soltar el Repetidor en órbita iluminada antes de cruzar el terminador (X > 0).",
+			GameState.tr_es_en(
+				"Cara Oculta: pulsa [R] para soltar el Repetidor en órbita iluminada antes de cruzar el terminador (X > 0).",
+				"Far Side: press [R] to deploy the Relay in sunlit orbit before crossing the terminator (X > 0)."
+			),
 			"info"
 		)
 	else:
 		GameState.emitir_alerta(
-			"Sin Repetidor: entrarás en apagón detrás de la Luna. Guía visualmente hacia la baliza al este (X +13).",
+			GameState.tr_es_en(
+				"Sin Repetidor: entrarás en apagón detrás de la Luna. Guía visualmente hacia la baliza al este (X +13).",
+				"No Relay: you will hit blackout behind the Moon. Visually guide toward the eastern beacon (X +13)."
+			),
 			"warning"
 		)
 
@@ -264,14 +271,14 @@ func _configurar_camara_respaldo() -> void:
 
 func attempt_deploy_relay() -> Dictionary:
 	if mision_terminada or jugador == null:
-		return {"deployed": false, "en_linea_vista": false, "motivo": "Misión inactiva."}
+		return {"deployed": false, "en_linea_vista": false, "motivo": GameState.tr_es_en("Misión inactiva.", "Mission inactive.")}
 
 	if not bool(GameState.oscuro_progreso.get("repetidor_equipado", false)):
-		GameState.emitir_alerta("No equipaste un Satélite Repetidor en el Hangar.", "warning")
-		return {"deployed": false, "en_linea_vista": false, "motivo": "Sin repetidor equipado."}
+		GameState.emitir_alerta(GameState.tr_es_en("No equipaste un Satélite Repetidor en el Hangar.", "You did not equip a Relay Satellite in Hangar."), "warning")
+		return {"deployed": false, "en_linea_vista": false, "motivo": GameState.tr_es_en("Sin repetidor equipado.", "No relay equipped.")}
 
 	if bool(GameState.oscuro_progreso.get("repetidor_desplegado", false)):
-		return {"deployed": false, "en_linea_vista": bool(GameState.oscuro_progreso.get("repetidor_en_linea_vista", false)), "motivo": "Repetidor ya desplegado."}
+		return {"deployed": false, "en_linea_vista": bool(GameState.oscuro_progreso.get("repetidor_en_linea_vista", false)), "motivo": GameState.tr_es_en("Repetidor ya desplegado.", "Relay already deployed.")}
 
 	var altitud := get_altitud()
 	var en_vista := jugador.global_position.x <= TERMINADOR_X - 0.5 and altitud >= 2.5
@@ -283,14 +290,20 @@ func attempt_deploy_relay() -> Dictionary:
 
 	if en_vista:
 		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + 50
-		GameState.registrar_decision("Satélite Repetidor desplegado en órbita iluminada (X=%.1f m, Alt=%.1f m): enlace con Tierra asegurado (+50 Ciencia)." % [jugador.global_position.x, altitud])
-		GameState.emitir_alerta("¡Repetidor en órbita! Enlace garantizado en la cara oculta (+50 Ciencia).", "info")
+		GameState.registrar_decision(GameState.tr_es_en(
+			"Satélite Repetidor desplegado en órbita iluminada (X=%.1f m, Alt=%.1f m): enlace con Tierra asegurado (+50 Ciencia).",
+			"Relay Satellite deployed in sunlit orbit (X=%.1f m, Alt=%.1f m): Earth telemetry link secured (+50 Science)."
+		) % [jugador.global_position.x, altitud])
+		GameState.emitir_alerta(GameState.tr_es_en("¡Repetidor en órbita! Enlace garantizado en la cara oculta (+50 Ciencia).", "Relay in orbit! Far side link guaranteed (+50 Science)."), "info")
 	else:
-		GameState.registrar_decision("Satélite Repetidor soltado tarde (X=%.1f m, Alt=%.1f m): sin línea de vista con la Tierra." % [jugador.global_position.x, altitud])
-		GameState.emitir_alerta("Repetidor liberado en sombra/baja altura: no alcanza señal terrestre.", "warning")
+		GameState.registrar_decision(GameState.tr_es_en(
+			"Satélite Repetidor soltado tarde (X=%.1f m, Alt=%.1f m): sin línea de vista con la Tierra.",
+			"Relay Satellite deployed late (X=%.1f m, Alt=%.1f m): no line of sight to Earth."
+		) % [jugador.global_position.x, altitud])
+		GameState.emitir_alerta(GameState.tr_es_en("Repetidor liberado en sombra/baja altura: no alcanza señal terrestre.", "Relay deployed in shadow/low altitude: Earth link lost."), "warning")
 
 	GameState.stats_actualizados.emit()
-	return {"deployed": true, "en_linea_vista": en_vista, "motivo": "Desplegado"}
+	return {"deployed": true, "en_linea_vista": en_vista, "motivo": GameState.tr_es_en("Desplegado", "Deployed")}
 
 
 func _crear_repetidor_orbital(pos: Vector3, en_vista: bool) -> void:
@@ -380,7 +393,10 @@ func _actualizar_iluminacion_y_senal(delta: float) -> void:
 	if en_sombra:
 		if not _sombra_loggeada:
 			_sombra_loggeada = true
-			GameState.registrar_decision("Entrada en zona de sombra lunar (X=%.1f m): paneles solares sin generación." % pos_x)
+			GameState.registrar_decision(GameState.tr_es_en(
+				"Entrada en zona de sombra lunar (X=%.1f m): paneles solares sin generación.",
+				"Entered lunar shadow zone (X=%.1f m): solar panels offline."
+			) % pos_x)
 
 		# Drenaje eléctrico por calefacción y aviónica nocturna
 		var eng: float = float(GameState.telemetria.get("energia", 0.0))
@@ -396,8 +412,11 @@ func _actualizar_iluminacion_y_senal(delta: float) -> void:
 			GameState.oscuro_progreso["tiempo_apagon"] = float(GameState.oscuro_progreso.get("tiempo_apagon", 0.0)) + delta
 			if not _apagon_loggeado:
 				_apagon_loggeado = true
-				GameState.registrar_decision("Apagón en cara oculta (0% señal): telemetría y guía perdidas por falta de repetidor orbital.")
-				GameState.emitir_alerta("¡SEÑAL PERDIDA! Vuelo a ciegas en cara oculta.", "danger")
+				GameState.registrar_decision(GameState.tr_es_en(
+					"Apagón en cara oculta (0% señal): telemetría y guía perdidas por falta de repetidor orbital.",
+					"Far-side blackout (0% signal): telemetry and guidance lost without orbital relay."
+				))
+				GameState.emitir_alerta(GameState.tr_es_en("¡SEÑAL PERDIDA! Vuelo a ciegas en cara oculta.", "SIGNAL LOST! Flying blind on far side."), "danger")
 	else:
 		GameState.telemetria["senal_tierra"] = 100.0
 		GameState.telemetria["temperatura"] = minf(20.0, float(GameState.telemetria.get("temperatura", 20.0)) + 10.0 * delta)
@@ -482,13 +501,13 @@ func _procesar_impacto_duro(vel_impacto: float, limite: float) -> void:
 	GameState.luna_progreso["velocidad_impacto_final"] = vel_impacto
 	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
 	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
-		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, "Impacto en cara oculta")
+		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, GameState.tr_es_en("Impacto en cara oculta", "Far-side impact"))
 		if not bool(res.get("destruida", false)) and jugador is RigidBody3D:
 			var rb := jugador as RigidBody3D
 			rb.linear_velocity = Vector3(rb.linear_velocity.x * 0.4, 1.35, 0.0)
 	else:
-		GameState.registrar_decision("Impacto en cara oculta a %.2f m/s superó %.2f m/s." % [vel_impacto, limite])
-		GameState.finalizar_mision(false, {"motivo": "Aterrizaje brusco en cara oculta (%.2f m/s)." % vel_impacto})
+		GameState.registrar_decision(GameState.tr_es_en("Impacto en cara oculta a %.2f m/s superó %.2f m/s.", "Far-side impact at %.2f m/s exceeded %.2f m/s.") % [vel_impacto, limite])
+		GameState.finalizar_mision(false, {"motivo": GameState.tr_es_en("Aterrizaje brusco en cara oculta (%.2f m/s).", "Hard far-side landing (%.2f m/s).") % vel_impacto})
 
 
 func _procesar_volcadura(tilt_rad: float) -> void:
@@ -496,10 +515,10 @@ func _procesar_volcadura(tilt_rad: float) -> void:
 		return
 	mision_terminada = true
 	var grados := rad_to_deg(tilt_rad)
-	GameState.registrar_decision("La nave volcó en la cara oculta (%.0f°)." % grados)
-	GameState.emitir_alerta("¡Nave volcada en la cara oculta (%.0f°)!" % grados, "danger")
+	GameState.registrar_decision(GameState.tr_es_en("La nave volcó en la cara oculta (%.0f°).", "Spacecraft tipped over on far side (%.0f°).") % grados)
+	GameState.emitir_alerta(GameState.tr_es_en("¡Nave volcada en la cara oculta (%.0f°)!", "Spacecraft tipped over on far side (%.0f°)!") % grados, "danger")
 	GameState.finalizar_mision(false, {
-		"motivo": "Nave volcada en cara oculta con %.0f° de inclinación." % grados,
+		"motivo": GameState.tr_es_en("Nave volcada en cara oculta con %.0f° de inclinación.", "Spacecraft tipped over on far side at %.0f° tilt.") % grados,
 		"velocidad_impacto": _obtener_velocidad_vector2().length()
 	})
 
@@ -522,20 +541,41 @@ func _completar_alunizaje(vel_impacto: float) -> void:
 	var total_ciencia := ciencia_base + bonus_pad + bonus_patas
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + total_ciencia
 
-	var zona_txt := "en la Baliza de la Cara Oculta" if en_plataforma else "fuera de la baliza (terreno oscuro)"
-	var rep_txt := "con enlace de repetidor" if rep_ok else "a ciegas (%.1fs en apagón)" % tiempo_apagon
+	var zona_txt := GameState.tr_es_en("en la Baliza de la Cara Oculta", "on the Far Side Beacon") if en_plataforma else GameState.tr_es_en("fuera de la baliza (terreno oscuro)", "off-beacon (dark regolith)")
+	var rep_txt := GameState.tr_es_en("con enlace de repetidor", "with relay link") if rep_ok else GameState.tr_es_en("a ciegas (%.1fs en apagón)", "blind (%.1fs blackout)") % tiempo_apagon
 	GameState.registrar_decision(
-		"Misión Cara Oculta completada %s a %.2f m/s %s (+%d Ciencia)." % [zona_txt, vel_impacto, rep_txt, total_ciencia]
+		GameState.tr_es_en("Misión Cara Oculta completada %s a %.2f m/s %s (+%d Ciencia).", "Far Side Mission completed %s at %.2f m/s %s (+%d Science).") % [zona_txt, vel_impacto, rep_txt, total_ciencia]
 	)
-	GameState.emitir_alerta("¡Cara oculta alcanzada con éxito!", "info")
+	GameState.emitir_alerta(GameState.tr_es_en("¡Cara oculta alcanzada con éxito!", "Far side reached successfully!"), "info")
 	GameState.finalizar_mision(true, {
-		"motivo": "Descenso exitoso %s a %.2f m/s (%s)." % [zona_txt, vel_impacto, rep_txt],
+		"motivo": GameState.tr_es_en("Descenso exitoso %s a %.2f m/s (%s).", "Successful touchdown %s at %.2f m/s (%s).") % [zona_txt, vel_impacto, rep_txt],
 		"en_plataforma": en_plataforma,
 		"patas_intactas": patas_ok,
 		"repetidor_en_linea_vista": rep_ok,
 		"tiempo_apagon": tiempo_apagon,
 		"velocidad_alunizaje": vel_impacto
 	})
+
+
+func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
+	if mision_terminada or nave == null:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": false}
+	var alt := get_altitud()
+	if bool(GameState.oscuro_progreso.get("repetidor_equipado", false)) and not bool(GameState.oscuro_progreso.get("repetidor_desplegado", false)):
+		if nave.global_position.x <= TERMINADOR_X - 0.5 and alt >= 2.5:
+			attempt_deploy_relay()
+	var err_x := ZONA_OBJETIVO_X - nave.global_position.x
+	if alt <= 0.25 and absf(err_x) < 2.0 and nave.linear_velocity.length() < 1.2:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": true}
+	var vx := clampf(err_x * 0.55, -2.5, 2.5)
+	var vy := 0.0
+	if absf(err_x) > 3.0:
+		vy = clampf((9.0 - alt) * 0.65, -1.6, 2.0)
+	elif alt <= 3.0:
+		vy = -clampf(0.35 + alt * 0.35, 0.4, 1.45)
+	else:
+		vy = -clampf(0.55 + alt * 0.18, 0.7, 2.4)
+	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, alt <= 2.4, false, GRAVEDAD_LUNAR * 0.45)
 
 
 func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:

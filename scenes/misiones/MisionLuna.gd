@@ -5,6 +5,7 @@ extends Node3D
 ## validation (< 5.0 m/s with landing gear, or < 2.5 m/s without gear).
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -47,7 +48,10 @@ func _ready() -> void:
 
 	var limite := _obtener_limite_alunizaje()
 	GameState.emitir_alerta(
-		"Descenso Lunar (1.62 m/s²): Aterriza en la plataforma iluminada a < %.1f m/s." % limite,
+		GameState.tr_es_en(
+			"Descenso Lunar (1.62 m/s²): Aterriza en la plataforma iluminada a < %.1f m/s.",
+			"Lunar Descent (1.62 m/s²): Land on the illuminated pad below %.1f m/s."
+		) % limite,
 		"info"
 	)
 
@@ -331,13 +335,13 @@ func _procesar_impacto_duro(vel_impacto: float, limite: float) -> void:
 	GameState.luna_progreso["velocidad_impacto_final"] = vel_impacto
 	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
 	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
-		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, "Impacto lunar")
+		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, GameState.tr_es_en("Impacto lunar", "Lunar impact"))
 		if not bool(res.get("destruida", false)) and jugador is RigidBody3D:
 			var rb := jugador as RigidBody3D
 			rb.linear_velocity = Vector3(rb.linear_velocity.x * 0.4, 1.35, 0.0)
 	else:
-		GameState.registrar_decision("Impacto lunar a %.2f m/s superó %.2f m/s." % [vel_impacto, limite])
-		GameState.finalizar_mision(false, {"motivo": "Aterrizaje demasiado brusco (%.2f m/s)." % vel_impacto})
+		GameState.registrar_decision(GameState.tr_es_en("Impacto lunar a %.2f m/s superó %.2f m/s.", "Lunar impact at %.2f m/s exceeded %.2f m/s.") % [vel_impacto, limite])
+		GameState.finalizar_mision(false, {"motivo": GameState.tr_es_en("Aterrizaje demasiado brusco (%.2f m/s).", "Landing too hard (%.2f m/s).") % vel_impacto})
 
 
 func _procesar_volcadura(tilt_rad: float) -> void:
@@ -345,10 +349,13 @@ func _procesar_volcadura(tilt_rad: float) -> void:
 		return
 	mision_terminada = true
 	var grados := rad_to_deg(tilt_rad)
-	GameState.registrar_decision("La nave volcó al tocar la Luna (inclinación %.0f°): revisa la simetría CoM o corrige con Q/E antes de tocar suelo." % grados)
-	GameState.emitir_alerta("¡Nave volcada en superficie lunar (%.0f°)!" % grados, "danger")
+	GameState.registrar_decision(GameState.tr_es_en(
+		"La nave volcó al tocar la Luna (inclinación %.0f°): revisa la simetría CoM o corrige con Q/E antes de tocar suelo.",
+		"Spacecraft tipped over on the Moon (tilt %.0f°): check CoM symmetry or level with Q/E before touchdown."
+	) % grados)
+	GameState.emitir_alerta(GameState.tr_es_en("¡Nave volcada en superficie lunar (%.0f°)!", "Spacecraft tipped over on lunar surface (%.0f°)!") % grados, "danger")
 	GameState.finalizar_mision(false, {
-		"motivo": "Nave volcada al aterrizar con %.0f° de inclinación." % grados,
+		"motivo": GameState.tr_es_en("Nave volcada al aterrizar con %.0f° de inclinación.", "Spacecraft tipped over on touchdown at %.0f° tilt.") % grados,
 		"velocidad_impacto": _obtener_velocidad_vector2().length()
 	})
 
@@ -368,17 +375,32 @@ func _completar_alunizaje(vel_impacto: float) -> void:
 	var total_ciencia := ciencia_base + bonus_pad + bonus_patas
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + total_ciencia
 
-	var zona_txt := "en la Plataforma de Alunizaje" if en_plataforma else "fuera de la plataforma (terreno rocoso)"
+	var zona_txt := GameState.tr_es_en("en la Plataforma de Alunizaje", "on the Lunar Landing Pad") if en_plataforma else GameState.tr_es_en("fuera de la plataforma (terreno rocoso)", "off-pad (rocky terrain)")
 	GameState.registrar_decision(
-		"Alunizaje exitoso %s a %.2f m/s (+%d Ciencia)." % [zona_txt, vel_impacto, total_ciencia]
+		GameState.tr_es_en("Alunizaje exitoso %s a %.2f m/s (+%d Ciencia).", "Successful Moon landing %s at %.2f m/s (+%d Science).") % [zona_txt, vel_impacto, total_ciencia]
 	)
-	GameState.emitir_alerta("¡Alunizaje exitoso! Motores apagados.", "info")
+	GameState.emitir_alerta(GameState.tr_es_en("¡Alunizaje exitoso! Motores apagados.", "Successful landing! Engines cut off."), "info")
 	GameState.finalizar_mision(true, {
-		"motivo": "Alunizaje controlado %s a %.2f m/s." % [zona_txt, vel_impacto],
+		"motivo": GameState.tr_es_en("Alunizaje controlado %s a %.2f m/s.", "Controlled touchdown %s at %.2f m/s.") % [zona_txt, vel_impacto],
 		"en_plataforma": en_plataforma,
 		"patas_intactas": patas_ok,
 		"velocidad_alunizaje": vel_impacto
 	})
+
+
+func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
+	if mision_terminada or nave == null:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": false}
+	var alt := get_altitud()
+	var err_x := -nave.global_position.x
+	var tocando := alt <= 0.25 and absf(err_x) < 1.8
+	if tocando and nave.linear_velocity.length() < 1.2:
+		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": true}
+	var vx := clampf(err_x * 0.72, -2.4, 2.4)
+	var vy := -clampf(0.45 + alt * 0.18, 0.55, 2.4)
+	if alt <= 3.0:
+		vy = -clampf(0.35 + alt * 0.35, 0.4, 1.45)
+	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, alt <= 2.6, false, GRAVEDAD_LUNAR * 0.45)
 
 
 func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:

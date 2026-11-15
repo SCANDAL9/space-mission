@@ -7,6 +7,7 @@ extends Node3D
 ## data while rapidly spiking temperature toward > 1000 C melt threshold.
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -35,6 +36,7 @@ var _alerta_calor_emitida: bool = false
 var _dano_critico_loggeado: bool = false
 var _scan_completado_loggeado: bool = false
 var _tip_giro_emitido: bool = false
+var _auto_enfriando: bool = false
 
 
 func _ready() -> void:
@@ -50,12 +52,18 @@ func _ready() -> void:
 	var tiene_escudo := bool(GameState.sol_progreso.get("escudo_frontal", false))
 	if tiene_escudo:
 		GameState.emitir_alerta(
-			"Sonda Solar: entra al perihelio, gira lateralmente [Q/E] para escanear y regresa el Escudo al Sol antes de 1000°C.",
+			GameState.tr_es_en(
+				"Sonda Solar: entra al perihelio, gira lateralmente [Q/E] para escanear y regresa el Escudo al Sol antes de 1000°C.",
+				"Solar Probe: enter perihelion, rotate sideways [Q/E] to scan, and point the Heat Shield back to the Sun before 1000°C."
+			),
 			"info"
 		)
 	else:
 		GameState.emitir_alerta(
-			"¡Sin Escudo Térmico frontal! La radiación solar sobrecalentará los módulos rápidamente.",
+			GameState.tr_es_en(
+				"¡Sin Escudo Térmico frontal! La radiación solar sobrecalentará los módulos rápidamente.",
+				"No front Heat Shield! Solar radiation will rapidly overheat the modules."
+			),
 			"danger"
 		)
 
@@ -75,6 +83,7 @@ func _inicializar_gamestate() -> void:
 	_dano_critico_loggeado = false
 	_scan_completado_loggeado = false
 	_tip_giro_emitido = false
+	_auto_enfriando = false
 
 	GameState.telemetria["temperatura"] = 35.0
 	GameState.sol_progreso["escaneo_progreso"] = 0.0
@@ -256,7 +265,13 @@ func evaluate_thermal_and_scan_step(delta: float, dist_sol_in: float = -1.0, dir
 	var en_perihelio := dist_sol <= DIST_PERIHELIO_MAX
 	if en_perihelio and not _tip_giro_emitido and float(GameState.sol_progreso.get("escaneo_progreso", 0.0)) < 100.0:
 		_tip_giro_emitido = true
-		GameState.emitir_alerta("En perihelio: gira lateralmente para escanear la corona y vuelve a apuntar el Escudo al Sol.", "warning")
+		GameState.emitir_alerta(
+			GameState.tr_es_en(
+				"En perihelio: gira lateralmente para escanear la corona y vuelve a apuntar el Escudo al Sol.",
+				"At perihelion: rotate sideways to scan the corona, then point the Shield back toward the Sun."
+			),
+			"warning"
+		)
 
 	var lado_spec := int(GameState.sol_progreso.get("espectrometro_lado", 0))
 	var tiene_spec := bool(GameState.sol_progreso.get("tiene_espectrometro", false))
@@ -280,20 +295,42 @@ func evaluate_thermal_and_scan_step(delta: float, dist_sol_in: float = -1.0, dir
 		if scan_prog >= 100.0 and not _scan_completado_loggeado:
 			_scan_completado_loggeado = true
 			GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + (160 if tiene_spec else 90)
-			GameState.registrar_decision("Escaneo lateral de la corona completado (100%%): orienta el Escudo al Sol para estabilizar temperatura (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA)
-			GameState.emitir_alerta("¡Escaneo al 100%%! Regresa el Escudo al Sol para enfriar (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA, "info")
+			GameState.registrar_decision(
+				GameState.tr_es_en(
+					"Escaneo lateral de la corona completado (100%%): orienta el Escudo al Sol para estabilizar temperatura (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA,
+					"Lateral corona scan completed (100%%): point the Shield toward the Sun to stabilize temperature (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA
+				)
+			)
+			GameState.emitir_alerta(
+				GameState.tr_es_en(
+					"¡Escaneo al 100%%! Regresa el Escudo al Sol para enfriar (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA,
+					"Scan at 100%%! Point the Shield back to the Sun to cool down (< %.0f°C)." % TEMP_ESTABILIZACION_VICTORIA
+				),
+				"info"
+			)
 
 	_actualizar_markers_perihelio(scan_prog, temp)
 
 	# Alertas y fusión térmica > 1000 °C
 	if temp >= TEMP_ALERTA and not _alerta_calor_emitida:
 		_alerta_calor_emitida = true
-		GameState.emitir_alerta("¡TEMPERATURA CRÍTICA! Apunta el Escudo al Sol inmediatamente.", "danger")
+		GameState.emitir_alerta(
+			GameState.tr_es_en(
+				"¡TEMPERATURA CRÍTICA! Apunta el Escudo al Sol inmediatamente.",
+				"CRITICAL TEMPERATURE! Point the Heat Shield at the Sun immediately."
+			),
+			"danger"
+		)
 
 	if temp > TEMP_CRITICA:
 		if not _dano_critico_loggeado:
 			_dano_critico_loggeado = true
-			GameState.registrar_decision("Temperatura crítica superó 1000°C (%.0f°C): exposición sin Escudo al Sol derritiendo módulos." % temp)
+			GameState.registrar_decision(
+				GameState.tr_es_en(
+					"Temperatura crítica superó 1000°C (%.0f°C): exposición sin Escudo al Sol derritiendo módulos." % temp,
+					"Critical temperature exceeded 1000°C (%.0f°C): unshielded solar exposure is melting modules." % temp
+				)
+			)
 		var sistema_danos := jugador.get_node_or_null("SistemaDanos")
 		if sistema_danos != null:
 			sistema_danos.integridad_casco = maxf(0.0, float(sistema_danos.integridad_casco) - 24.0 * delta)
@@ -330,9 +367,18 @@ func _fallar_por_calor(temp_final: float) -> void:
 	if mision_terminada:
 		return
 	mision_terminada = true
-	GameState.emitir_alerta("¡FUSIÓN ESTRUCTURAL (> 1000°C)! Sonda destruida por radiación solar.", "danger")
+	GameState.emitir_alerta(
+		GameState.tr_es_en(
+			"¡FUSIÓN ESTRUCTURAL (> 1000°C)! Sonda destruida por radiación solar.",
+			"STRUCTURAL MELTDOWN (> 1000°C)! Probe destroyed by solar radiation."
+		),
+		"danger"
+	)
 	GameState.finalizar_mision(false, {
-		"motivo": "Temperatura extrema (%.0f°C > 1000°C) derritió los módulos por pérdida de orientación del Escudo Térmico." % temp_final,
+		"motivo": GameState.tr_es_en(
+			"Temperatura extrema (%.0f°C > 1000°C) derritió los módulos por pérdida de orientación del Escudo Térmico." % temp_final,
+			"Extreme temperature (%.0f°C > 1000°C) melted the modules due to lost Heat Shield orientation." % temp_final
+		),
 		"temp_pico": float(GameState.sol_progreso.get("temp_pico", temp_final)),
 		"escaneo_progreso": float(GameState.sol_progreso.get("escaneo_progreso", 0.0))
 	})
@@ -347,18 +393,73 @@ func _completar_mision_solar(temp_pico: float) -> void:
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + bonus_escudo + bonus_rad
 
 	GameState.registrar_decision(
-		"Sonda al Sol completada con temperatura estabilizada (pico %.0f°C, ciencia total %d)." % [
-			temp_pico,
-			int(GameState.telemetria.get("ciencia_obtenida", 0))
-		]
+		GameState.tr_es_en(
+			"Sonda al Sol completada con temperatura estabilizada (pico %.0f°C, ciencia total %d)." % [
+				temp_pico,
+				int(GameState.telemetria.get("ciencia_obtenida", 0))
+			],
+			"Solar Probe completed with stabilized temperature (peak %.0f°C, total science %d)." % [
+				temp_pico,
+				int(GameState.telemetria.get("ciencia_obtenida", 0))
+			]
+		)
 	)
-	GameState.emitir_alerta("¡Sonda al Sol completada con éxito! Datos coronales asegurados.", "info")
+	GameState.emitir_alerta(
+		GameState.tr_es_en(
+			"¡Sonda al Sol completada con éxito! Datos coronales asegurados.",
+			"Solar Probe succeeded! Coronal data secured."
+		),
+		"info"
+	)
 	GameState.finalizar_mision(true, {
-		"motivo": "Escaneo coronal al 100%% completado y temperatura estabilizada (pico %.0f°C)." % temp_pico,
+		"motivo": GameState.tr_es_en(
+			"Escaneo coronal al 100%% completado y temperatura estabilizada (pico %.0f°C)." % temp_pico,
+			"100%% coronal scan completed and temperature stabilized (peak %.0f°C)." % temp_pico
+		),
 		"temp_pico": temp_pico,
 		"escaneo_progreso": 100.0,
 		"escudo_frontal": bool(GameState.sol_progreso.get("escudo_frontal", false))
 	})
+
+
+func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
+	if mision_terminada or nave == null:
+		return {"thrust": Vector2.ZERO, "rot": 0.0, "fine": false, "brake": true}
+
+	var to_sun := SOL_POS - nave.global_position
+	var dist_sol := maxf(0.1, to_sun.length())
+	var dir_sun := to_sun / dist_sol
+	var rot_escudo := wrapf(atan2(dir_sun.y, dir_sun.x) - PI * 0.5, -PI, PI)
+
+	var scan_prog := float(GameState.sol_progreso.get("escaneo_progreso", 0.0))
+	var temp := float(GameState.telemetria.get("temperatura", 35.0))
+	if temp >= 720.0:
+		_auto_enfriando = true
+	elif temp <= 280.0:
+		_auto_enfriando = false
+
+	# Mantener órbita estable dentro del perihelio (~11-16 u respecto al Sol, sin bajar de RADIO_MIN_SEGURIDAD)
+	var destino := ZONA_PERIHELIO
+	var diff := destino - nave.global_position
+	var dist := diff.length()
+	var vel_deseada := Vector2.ZERO
+	if dist > 2.0:
+		vel_deseada = Vector2(diff.x, diff.y).normalized() * clampf(dist * 0.55, 0.8, 4.0)
+
+	var rot_obj := rot_escudo
+	if scan_prog < 100.0 and dist_sol <= DIST_PERIHELIO_MAX and not _auto_enfriando:
+		var lado_spec := int(GameState.sol_progreso.get("espectrometro_lado", 0))
+		var side_sign := 1.0 if lado_spec >= 0 else -1.0
+		rot_obj = wrapf(rot_escudo + side_sign * PI * 0.5, -PI, PI)
+
+	return ControlVueloScript.calcular_autopiloto_velocidad(
+		nave,
+		vel_deseada,
+		rot_obj,
+		false,
+		dist < 1.5 and scan_prog >= 100.0,
+		0.0
+	)
 
 
 func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
