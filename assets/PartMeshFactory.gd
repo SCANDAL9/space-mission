@@ -1,314 +1,184 @@
 class_name PartMeshFactory
 extends RefCounted
 
-## Shared procedural 3D primitive factory for spacecraft parts.
+## Shared procedural 3D PBR factory for spacecraft parts.
 ## Reused by Hangar3D (preview) and NaveJugador (runtime flight mesh & collision).
 
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
-static func make_material(albedo: Color, metallic: float = 0.45, roughness: float = 0.4, emission: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = albedo
-	mat.metallic = metallic
-	mat.roughness = roughness
-	if emission_energy > 0.0:
-		mat.emission_enabled = true
-		mat.emission = emission
-		mat.emission_energy_multiplier = emission_energy
-	return mat
+
+static func make_material(albedo: Color, metallic: float = 0.45, roughness: float = 0.4, emission: Color = Color.BLACK, emission_energy: float = 0.0, noise_key: String = "aerospace_hull") -> StandardMaterial3D:
+	return VisualFX.make_textured_pbr(albedo, metallic, roughness, emission, emission_energy, noise_key, 0.16, 1.8, 0.35)
+
+
+static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3 = Vector3.ZERO, rot_deg: Vector3 = Vector3.ZERO, node_name: String = "") -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	if node_name != "":
+		mi.name = node_name
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	parent.add_child(mi)
+	return mi
+
+
+static func _cyl(top_r: float, bot_r: float, h: float, segs: int = 20) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top_r
+	c.bottom_radius = bot_r
+	c.height = h
+	c.radial_segments = segs
+	return c
+
+
+static func _box(sz: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = sz
+	return b
 
 
 static func create_part_visual(id_pieza: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Visual_%s" % id_pieza
 
+	var mat_ceramic := VisualFX.make_ceramic_material(Color(0.87, 0.90, 0.95))
+	var mat_titanium := VisualFX.make_titanium_material(Color(0.46, 0.53, 0.62))
+	var mat_dark_alloy := VisualFX.make_titanium_material(Color(0.24, 0.28, 0.34))
+	var mat_gold := VisualFX.make_gold_mli_material()
+	var mat_solar := VisualFX.make_solar_panel_material()
+	var mat_carbon := VisualFX.make_carbon_shield_material()
+
 	match id_pieza:
 		"nucleo_comando":
-			var body := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.36
-			cyl.bottom_radius = 0.44
-			cyl.height = 0.85
-			body.mesh = cyl
-			body.material_override = make_material(Color(0.84, 0.87, 0.92), 0.6, 0.32)
-			root.add_child(body)
-
-			var window := MeshInstance3D.new()
+			_add_mesh(root, _cyl(0.34, 0.44, 0.82), mat_ceramic, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.45, 0.45, 0.12), mat_dark_alloy, Vector3(0.0, -0.35, 0.0))
+			_add_mesh(root, _cyl(0.36, 0.36, 0.08), mat_titanium, Vector3(0.0, 0.39, 0.0))
+			_add_mesh(root, _cyl(0.43, 0.43, 0.10), mat_gold, Vector3(0.0, -0.14, 0.0))
 			var sphere := SphereMesh.new()
 			sphere.radius = 0.16
 			sphere.height = 0.24
-			window.mesh = sphere
-			window.position = Vector3(0.0, 0.12, 0.35)
-			window.material_override = make_material(Color(0.25, 0.72, 0.95), 0.2, 0.1, Color(0.2, 0.7, 1.0), 0.8)
-			root.add_child(window)
+			var mat_visor := make_material(Color(0.22, 0.72, 0.98), 0.35, 0.08, Color(0.16, 0.66, 0.95), 0.85, "glass_visor")
+			_add_mesh(root, sphere, mat_visor, Vector3(0.0, 0.14, 0.34))
+			_add_mesh(root, _cyl(0.19, 0.19, 0.06), mat_dark_alloy, Vector3(0.0, 0.14, 0.32), Vector3(90.0, 0.0, 0.0))
 
 		"motor_quimico":
-			var bell := MeshInstance3D.new()
-			var cone := CylinderMesh.new()
-			cone.top_radius = 0.18
-			cone.bottom_radius = 0.36
-			cone.height = 0.65
-			bell.mesh = cone
-			bell.material_override = make_material(Color(0.32, 0.34, 0.38), 0.85, 0.28)
-			root.add_child(bell)
-
-			var glow := MeshInstance3D.new()
-			var nozzle := CylinderMesh.new()
-			nozzle.top_radius = 0.24
-			nozzle.bottom_radius = 0.12
-			nozzle.height = 0.18
-			glow.mesh = nozzle
-			glow.position = Vector3(0.0, -0.32, 0.0)
-			glow.material_override = make_material(Color(1.0, 0.55, 0.15), 0.1, 0.5, Color(1.0, 0.45, 0.1), 1.4)
-			root.add_child(glow)
+			_add_mesh(root, _cyl(0.26, 0.28, 0.22), mat_titanium, Vector3(0.0, 0.26, 0.0))
+			_add_mesh(root, _cyl(0.16, 0.38, 0.56, 24), mat_dark_alloy, Vector3(0.0, -0.08, 0.0))
+			_add_mesh(root, _cyl(0.22, 0.22, 0.07), mat_gold, Vector3(0.0, 0.16, 0.0))
+			var mat_nozzle := make_material(Color(0.98, 0.55, 0.18), 0.2, 0.4, Color(1.0, 0.48, 0.12), 1.35, "engine_glow")
+			_add_mesh(root, _cyl(0.26, 0.14, 0.14), mat_nozzle, Vector3(0.0, -0.34, 0.0))
 
 		"motor_ionico":
-			var ring := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.28
-			cyl.bottom_radius = 0.26
-			cyl.height = 0.48
-			ring.mesh = cyl
-			ring.material_override = make_material(Color(0.45, 0.52, 0.62), 0.75, 0.3)
-			root.add_child(ring)
-
-			var core := MeshInstance3D.new()
-			var disk := CylinderMesh.new()
-			disk.top_radius = 0.2
-			disk.bottom_radius = 0.2
-			disk.height = 0.12
-			core.mesh = disk
-			core.position = Vector3(0.0, -0.24, 0.0)
-			core.material_override = make_material(Color(0.3, 0.85, 1.0), 0.1, 0.2, Color(0.2, 0.8, 1.0), 2.0)
-			root.add_child(core)
+			_add_mesh(root, _cyl(0.28, 0.28, 0.46, 24), mat_titanium, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.32, 0.32, 0.08, 24), mat_dark_alloy, Vector3(0.0, 0.18, 0.0))
+			_add_mesh(root, _cyl(0.31, 0.31, 0.07, 24), mat_gold, Vector3(0.0, 0.0, 0.0))
+			var mat_ion := make_material(Color(0.35, 0.88, 1.0), 0.15, 0.18, Color(0.22, 0.84, 1.0), 1.85, "ion_grid")
+			_add_mesh(root, _cyl(0.21, 0.21, 0.10, 20), mat_ion, Vector3(0.0, -0.25, 0.0))
 
 		"rcs_fino":
-			var hub := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.48, 0.32, 0.48)
-			hub.mesh = box
-			hub.material_override = make_material(Color(0.75, 0.78, 0.82), 0.7, 0.35)
-			root.add_child(hub)
-
+			_add_mesh(root, _box(Vector3(0.46, 0.30, 0.46)), mat_ceramic, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.48, 0.08, 0.48)), mat_titanium, Vector3(0.0, -0.10, 0.0))
+			var mat_rcs_tip := make_material(Color(0.35, 0.85, 0.96), 0.5, 0.25, Color(0.25, 0.82, 1.0), 0.75, "rcs_nozzle")
 			for dir_x in [-0.28, 0.28]:
-				var nozzle := MeshInstance3D.new()
-				var cyl := CylinderMesh.new()
-				cyl.top_radius = 0.06
-				cyl.bottom_radius = 0.09
-				cyl.height = 0.18
-				nozzle.mesh = cyl
-				nozzle.rotation_degrees.z = 90.0 if dir_x < 0.0 else -90.0
-				nozzle.position = Vector3(dir_x, 0.0, 0.0)
-				nozzle.material_override = make_material(Color(0.35, 0.85, 0.95), 0.4, 0.3, Color(0.25, 0.85, 1.0), 0.9)
-				root.add_child(nozzle)
+				_add_mesh(root, _cyl(0.055, 0.09, 0.18, 12), mat_rcs_tip, Vector3(dir_x, 0.0, 0.0), Vector3(0.0, 0.0, 90.0 if dir_x < 0.0 else -90.0))
+			for dir_y in [-0.21, 0.21]:
+				_add_mesh(root, _cyl(0.05, 0.08, 0.14, 12), mat_titanium, Vector3(0.0, dir_y, 0.0), Vector3(0.0, 0.0, 180.0 if dir_y > 0.0 else 0.0))
 
 		"tanque_std":
-			var tank := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.34
-			cyl.bottom_radius = 0.34
-			cyl.height = 0.78
-			tank.mesh = cyl
-			tank.material_override = make_material(Color(0.92, 0.62, 0.2), 0.5, 0.4)
-			root.add_child(tank)
+			var mat_tank := VisualFX.make_ceramic_material(Color(0.92, 0.64, 0.22))
+			_add_mesh(root, _cyl(0.34, 0.34, 0.72, 22), mat_tank, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.36, 0.36, 0.08, 22), mat_dark_alloy, Vector3(0.0, 0.32, 0.0))
+			_add_mesh(root, _cyl(0.36, 0.36, 0.08, 22), mat_dark_alloy, Vector3(0.0, -0.32, 0.0))
+			_add_mesh(root, _box(Vector3(0.08, 0.68, 0.08)), mat_titanium, Vector3(0.33, 0.0, 0.0))
 
 		"panel_solar":
-			var wing := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.92, 0.12, 0.55)
-			wing.mesh = box
-			wing.material_override = make_material(Color(0.1, 0.24, 0.62), 0.65, 0.2, Color(0.05, 0.15, 0.45), 0.35)
-			root.add_child(wing)
+			_add_mesh(root, _box(Vector3(0.94, 0.10, 0.58)), mat_solar, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.98, 0.06, 0.06)), mat_titanium, Vector3(0.0, 0.0, 0.28))
+			_add_mesh(root, _box(Vector3(0.98, 0.06, 0.06)), mat_titanium, Vector3(0.0, 0.0, -0.28))
+			_add_mesh(root, _cyl(0.11, 0.11, 0.24, 12), mat_gold, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0))
 
 		"bateria_li":
-			var cell := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.56, 0.56, 0.56)
-			cell.mesh = box
-			cell.material_override = make_material(Color(0.2, 0.72, 0.46), 0.4, 0.35)
-			root.add_child(cell)
+			var mat_bat := make_material(Color(0.18, 0.68, 0.48), 0.42, 0.32, Color(0.08, 0.38, 0.22), 0.25, "battery_pack")
+			_add_mesh(root, _box(Vector3(0.56, 0.54, 0.56)), mat_bat, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.60, 0.10, 0.60)), mat_dark_alloy, Vector3(0.0, 0.22, 0.0))
+			_add_mesh(root, _box(Vector3(0.60, 0.10, 0.60)), mat_dark_alloy, Vector3(0.0, -0.22, 0.0))
+			var mat_ind := make_material(Color(0.25, 0.96, 0.68), 0.2, 0.2, Color(0.2, 0.95, 0.65), 1.35)
+			_add_mesh(root, _box(Vector3(0.34, 0.08, 0.05)), mat_ind, Vector3(0.0, 0.02, 0.29))
 
 		"escudo_carbono":
-			var shield := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.52
-			cyl.bottom_radius = 0.28
-			cyl.height = 0.28
-			shield.mesh = cyl
-			shield.material_override = make_material(Color(0.18, 0.18, 0.22), 0.3, 0.75)
-			root.add_child(shield)
+			_add_mesh(root, _cyl(0.54, 0.28, 0.26, 24), mat_carbon, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.46, 0.42, 0.10, 24), mat_gold, Vector3(0.0, -0.14, 0.0))
+			_add_mesh(root, _cyl(0.55, 0.55, 0.05, 24), mat_dark_alloy, Vector3(0.0, 0.11, 0.0))
 
 		"espectrometro":
-			var housing := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.45, 0.42, 0.45)
-			housing.mesh = box
-			housing.material_override = make_material(Color(0.62, 0.45, 0.85), 0.55, 0.3)
-			root.add_child(housing)
+			var mat_sci := make_material(Color(0.58, 0.44, 0.86), 0.62, 0.28, Color.BLACK, 0.0, "spectrometer_housing")
+			_add_mesh(root, _box(Vector3(0.44, 0.42, 0.44)), mat_sci, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.14, 0.18, 0.26, 16), mat_titanium, Vector3(0.24, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
+			var mat_lens := make_material(Color(0.32, 0.88, 1.0), 0.3, 0.06, Color(0.25, 0.84, 1.0), 1.45, "lens_optic")
+			_add_mesh(root, _cyl(0.10, 0.10, 0.04, 16), mat_lens, Vector3(0.37, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
 
 		"satelite_rep":
-			var dish := MeshInstance3D.new()
-			var sphere := SphereMesh.new()
-			sphere.radius = 0.3
-			sphere.height = 0.35
-			dish.mesh = sphere
-			dish.material_override = make_material(Color(0.88, 0.88, 0.92), 0.8, 0.25)
-			root.add_child(dish)
+			_add_mesh(root, _cyl(0.24, 0.24, 0.32, 16), mat_gold, Vector3(0.0, -0.06, 0.0))
+			var dish := SphereMesh.new()
+			dish.radius = 0.32
+			dish.height = 0.28
+			_add_mesh(root, dish, mat_ceramic, Vector3(0.0, 0.12, 0.0))
+			_add_mesh(root, _cyl(0.025, 0.025, 0.28, 10), mat_titanium, Vector3(0.0, 0.26, 0.0))
+			var tip_m := SphereMesh.new()
+			tip_m.radius = 0.06
+			tip_m.height = 0.12
+			_add_mesh(root, tip_m, make_material(Color(0.32, 0.92, 1.0), 0.2, 0.2, Color(0.22, 0.88, 1.0), 1.3), Vector3(0.0, 0.39, 0.0))
 
 		"modulo_iss_energia":
-			var truss := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.42, 0.72, 0.42)
-			truss.mesh = box
-			truss.material_override = make_material(Color(0.88, 0.74, 0.24), 0.65, 0.35)
-			root.add_child(truss)
-
-			var array := MeshInstance3D.new()
-			var panel := BoxMesh.new()
-			panel.size = Vector3(0.95, 0.08, 0.5)
-			array.mesh = panel
-			array.position = Vector3(0.0, 0.15, 0.0)
-			array.material_override = make_material(Color(0.12, 0.32, 0.72), 0.6, 0.22, Color(0.08, 0.22, 0.55), 0.3)
-			root.add_child(array)
+			_add_mesh(root, _box(Vector3(0.40, 0.74, 0.40)), mat_gold, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.98, 0.08, 0.52)), mat_solar, Vector3(0.0, 0.16, 0.0))
+			_add_mesh(root, _box(Vector3(0.98, 0.08, 0.52)), mat_solar, Vector3(0.0, -0.16, 0.0))
+			_add_mesh(root, _cyl(0.22, 0.22, 0.84, 16), mat_titanium, Vector3.ZERO)
 
 		"modulo_iss_habitacion":
-			var hab := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.35
-			cyl.bottom_radius = 0.35
-			cyl.height = 0.82
-			hab.mesh = cyl
-			hab.material_override = make_material(Color(0.86, 0.88, 0.9), 0.55, 0.35)
-			root.add_child(hab)
-
-			var collar := MeshInstance3D.new()
-			var ring := CylinderMesh.new()
-			ring.top_radius = 0.38
-			ring.bottom_radius = 0.38
-			ring.height = 0.14
-			collar.mesh = ring
-			collar.position = Vector3(0.0, 0.34, 0.0)
-			collar.material_override = make_material(Color(0.28, 0.65, 0.9), 0.5, 0.3)
-			root.add_child(collar)
+			_add_mesh(root, _cyl(0.36, 0.36, 0.82, 22), mat_ceramic, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.40, 0.40, 0.12, 22), make_material(Color(0.26, 0.64, 0.92), 0.5, 0.28), Vector3(0.0, 0.34, 0.0))
+			_add_mesh(root, _cyl(0.40, 0.40, 0.12, 22), make_material(Color(0.26, 0.64, 0.92), 0.5, 0.28), Vector3(0.0, -0.34, 0.0))
+			_add_mesh(root, _cyl(0.14, 0.14, 0.08, 16), mat_gold, Vector3(0.0, 0.0, 0.35), Vector3(90.0, 0.0, 0.0))
 
 		"modulo_iss_laboratorio":
-			var lab := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.32
-			cyl.bottom_radius = 0.38
-			cyl.height = 0.86
-			lab.mesh = cyl
-			lab.material_override = make_material(Color(0.76, 0.84, 0.95), 0.6, 0.28)
-			root.add_child(lab)
-
-			var beacon := MeshInstance3D.new()
+			_add_mesh(root, _cyl(0.32, 0.38, 0.84, 22), make_material(Color(0.76, 0.85, 0.96), 0.64, 0.26), Vector3.ZERO)
+			_add_mesh(root, _cyl(0.40, 0.40, 0.10, 22), mat_gold, Vector3(0.0, 0.08, 0.0))
 			var orb := SphereMesh.new()
-			orb.radius = 0.12
-			orb.height = 0.24
-			beacon.mesh = orb
-			beacon.position = Vector3(0.0, 0.42, 0.0)
-			beacon.material_override = make_material(Color(0.3, 0.95, 0.65), 0.2, 0.2, Color(0.2, 0.95, 0.6), 1.1)
-			root.add_child(beacon)
+			orb.radius = 0.11
+			orb.height = 0.22
+			_add_mesh(root, orb, make_material(Color(0.26, 0.96, 0.66), 0.2, 0.18, Color(0.2, 0.96, 0.62), 1.25), Vector3(0.0, 0.42, 0.0))
 
 		"patas_aterrizaje":
-			var strut := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.09
-			cyl.bottom_radius = 0.12
-			cyl.height = 0.72
-			strut.mesh = cyl
-			strut.position = Vector3(0.0, 0.02, 0.0)
-			strut.material_override = make_material(Color(0.76, 0.78, 0.82), 0.8, 0.3)
-			root.add_child(strut)
-
-			var piston := MeshInstance3D.new()
-			var p_cyl := CylinderMesh.new()
-			p_cyl.top_radius = 0.14
-			p_cyl.bottom_radius = 0.14
-			p_cyl.height = 0.26
-			piston.mesh = p_cyl
-			piston.position = Vector3(0.0, 0.2, 0.0)
-			piston.material_override = make_material(Color(0.88, 0.68, 0.2), 0.7, 0.35)
-			root.add_child(piston)
-
-			var footpad := MeshInstance3D.new()
-			var pad := CylinderMesh.new()
-			pad.top_radius = 0.24
-			pad.bottom_radius = 0.34
-			pad.height = 0.1
-			footpad.mesh = pad
-			footpad.position = Vector3(0.0, -0.35, 0.0)
-			footpad.material_override = make_material(Color(0.38, 0.42, 0.48), 0.85, 0.4)
-			root.add_child(footpad)
+			_add_mesh(root, _cyl(0.09, 0.12, 0.72, 14), mat_titanium, Vector3(0.0, 0.02, 0.0))
+			_add_mesh(root, _cyl(0.14, 0.14, 0.26, 16), mat_gold, Vector3(0.0, 0.20, 0.0))
+			_add_mesh(root, _cyl(0.05, 0.05, 0.38, 10), mat_dark_alloy, Vector3(-0.14, -0.10, 0.0), Vector3(0.0, 0.0, -24.0))
+			_add_mesh(root, _cyl(0.05, 0.05, 0.38, 10), mat_dark_alloy, Vector3(0.14, -0.10, 0.0), Vector3(0.0, 0.0, 24.0))
+			_add_mesh(root, _cyl(0.24, 0.36, 0.10, 18), mat_dark_alloy, Vector3(0.0, -0.35, 0.0))
 
 		"radiador_termico":
-			var manifold := MeshInstance3D.new()
-			var rod := BoxMesh.new()
-			rod.size = Vector3(0.24, 0.56, 0.16)
-			manifold.mesh = rod
-			manifold.material_override = make_material(Color(0.72, 0.42, 0.22), 0.75, 0.28)
-			root.add_child(manifold)
-
+			_add_mesh(root, _box(Vector3(0.24, 0.58, 0.16)), make_material(Color(0.76, 0.44, 0.22), 0.8, 0.26), Vector3.ZERO)
+			var mat_fin := make_material(Color(0.90, 0.92, 0.96), 0.68, 0.24, Color(0.95, 0.36, 0.12), 0.28, "radiator_panel")
 			for fin_y in [-0.18, 0.0, 0.18]:
-				var fin := MeshInstance3D.new()
-				var plate := BoxMesh.new()
-				plate.size = Vector3(0.86, 0.08, 0.44)
-				fin.mesh = plate
-				fin.position = Vector3(0.0, fin_y, 0.0)
-				fin.material_override = make_material(Color(0.88, 0.9, 0.94), 0.65, 0.25, Color(0.9, 0.35, 0.12), 0.22)
-				root.add_child(fin)
+				_add_mesh(root, _box(Vector3(0.88, 0.07, 0.46)), mat_fin, Vector3(0.0, fin_y, 0.0))
 
 		"paracaidas_supersonico":
-			var canister := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.22
-			cyl.bottom_radius = 0.36
-			cyl.height = 0.52
-			canister.mesh = cyl
-			canister.material_override = make_material(Color(0.92, 0.42, 0.16), 0.4, 0.45)
-			root.add_child(canister)
-
-			var cap := MeshInstance3D.new()
-			var cap_cyl := CylinderMesh.new()
-			cap_cyl.top_radius = 0.08
-			cap_cyl.bottom_radius = 0.24
-			cap_cyl.height = 0.18
-			cap.mesh = cap_cyl
-			cap.position = Vector3(0.0, 0.34, 0.0)
-			cap.material_override = make_material(Color(0.96, 0.96, 0.98), 0.25, 0.55)
-			root.add_child(cap)
+			var mat_chute := VisualFX.make_ceramic_material(Color(0.94, 0.44, 0.16))
+			_add_mesh(root, _cyl(0.24, 0.36, 0.50, 20), mat_chute, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.38, 0.38, 0.07, 20), mat_dark_alloy, Vector3(0.0, -0.24, 0.0))
+			_add_mesh(root, _cyl(0.08, 0.25, 0.18, 20), mat_ceramic, Vector3(0.0, 0.34, 0.0))
 
 		"computadora_vuelo":
-			var chassis := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.5, 0.42, 0.46)
-			chassis.mesh = box
-			chassis.material_override = make_material(Color(0.14, 0.18, 0.26), 0.72, 0.28)
-			root.add_child(chassis)
-
-			var gold_plate := MeshInstance3D.new()
-			var foil := BoxMesh.new()
-			foil.size = Vector3(0.54, 0.14, 0.48)
-			gold_plate.mesh = foil
-			gold_plate.position = Vector3(0.0, -0.06, 0.0)
-			gold_plate.material_override = make_material(Color(0.92, 0.72, 0.22), 0.85, 0.2)
-			root.add_child(gold_plate)
-
-			var led := MeshInstance3D.new()
+			_add_mesh(root, _box(Vector3(0.50, 0.42, 0.46)), mat_dark_alloy, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.54, 0.12, 0.48)), mat_gold, Vector3(0.0, -0.06, 0.0))
 			var led_sphere := SphereMesh.new()
-			led_sphere.radius = 0.08
-			led_sphere.height = 0.16
-			led.mesh = led_sphere
-			led.position = Vector3(0.0, 0.14, 0.24)
-			led.material_override = make_material(Color(0.25, 0.95, 0.85), 0.1, 0.2, Color(0.2, 0.95, 0.85), 1.6)
-			root.add_child(led)
+			led_sphere.radius = 0.075
+			led_sphere.height = 0.15
+			_add_mesh(root, led_sphere, make_material(Color(0.25, 0.96, 0.88), 0.15, 0.18, Color(0.22, 0.96, 0.88), 1.55), Vector3(0.0, 0.14, 0.24))
 
 		_:
-			var fallback := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = Vector3(0.6, 0.6, 0.6)
-			fallback.mesh = box
-			fallback.material_override = make_material(Color(0.7, 0.7, 0.7), 0.4, 0.5)
-			root.add_child(fallback)
+			_add_mesh(root, _box(Vector3(0.6, 0.6, 0.6)), mat_ceramic, Vector3.ZERO)
 
 	return root
 
@@ -322,23 +192,18 @@ static func create_connectors(piezas: Array[Dictionary], spacing: float = 0.9) -
 		if item is Dictionary:
 			ocupadas[item.get("grid_pos", Vector2i.ZERO)] = true
 
-	var strut_mat := make_material(Color(0.36, 0.42, 0.52), 0.85, 0.35)
+	var strut_mat := VisualFX.make_titanium_material(Color(0.38, 0.45, 0.56))
+	var collar_mat := VisualFX.make_gold_mli_material()
 	for pos in ocupadas.keys():
 		for dir in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var neighbor: Vector2i = pos + dir
 			if not ocupadas.has(neighbor):
 				continue
-			var strut := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.09
-			cyl.bottom_radius = 0.09
-			cyl.height = spacing * 0.75
-			strut.mesh = cyl
-			strut.material_override = strut_mat
 			var mid := (Vector2(pos) + Vector2(neighbor)) * 0.5 * spacing
-			strut.position = Vector3(mid.x, mid.y, 0.0)
+			var strut := _add_mesh(root, _cyl(0.09, 0.09, spacing * 0.78, 12), strut_mat, Vector3(mid.x, mid.y, 0.0))
+			var ring := _add_mesh(root, _cyl(0.14, 0.14, spacing * 0.18, 12), collar_mat, Vector3(mid.x, mid.y, 0.0))
 			if dir.x != 0:
 				strut.rotation_degrees.z = 90.0
-			root.add_child(strut)
+				ring.rotation_degrees.z = 90.0
 
 	return root
