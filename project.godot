@@ -19,6 +19,8 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 GameState="*res://autoload/GameState.gd"
 AudioFX="*res://autoload/AudioFX.gd"
+MissionLogBus="*res://core/MissionLogBus.gd"
+ComponentHealthManager="*res://core/ComponentHealthManager.gd"
 
 [gui]
 

@@ -1662,6 +1662,14 @@ func preparar_vuelo() -> Dictionary:
 	telemetria["decisiones_log"] = []
 	telemetria["decisiones_estructuradas"] = []
 	ultimo_resumen = {}
+	var bus := get_node_or_null("/root/MissionLogBus")
+	if bus != null and bus.has_method("limpiar"):
+		bus.limpiar()
+		var nombre_m: String = str(obtener_config_mision_actual().get("nombre", mision_actual))
+		bus.registrar("INFO", tr_es_en("Despegue / inicio de vuelo: %s" % nombre_m, "Liftoff / flight start: %s" % nombre_m))
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null and chm.has_method("inicializar_desde_gamestate"):
+		chm.inicializar_desde_gamestate()
 	iss_progreso = {
 		"fase_actual": 0,
 		"fases_completadas": [],

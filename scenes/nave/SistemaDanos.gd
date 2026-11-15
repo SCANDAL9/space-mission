@@ -15,6 +15,9 @@ func vincular_nave(nave: RigidBody3D) -> void:
 	_mision_fallida_emitida = false
 	if not _nave.body_entered.is_connected(_on_nave_body_entered):
 		_nave.body_entered.connect(_on_nave_body_entered)
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null and chm.has_method("vincular_nave"):
+		chm.vincular_nave(_nave)
 
 
 func _obtener_limite_impacto() -> float:
@@ -74,8 +77,38 @@ func evaluar_impacto(velocidad_impacto: float, contexto: String = "") -> Diction
 			) % [detalle, velocidad_impacto, limite, dano, integridad_casco, pista_com]
 		)
 
+		GameState.telemetria["integridad_casco"] = integridad_casco
+		var chm := get_node_or_null("/root/ComponentHealthManager")
+		if chm != null and chm.has_method("aplicar_dano_slot") and not chm.estados_piezas.is_empty():
+			var slots: Array = chm.estados_piezas.keys()
+			var target_gp: Vector2i = Vector2i.ZERO
+			var lowest_y := 999
+			for k in slots:
+				var gp: Vector2i = k
+				if gp != Vector2i.ZERO and gp.y < lowest_y:
+					lowest_y = gp.y
+					target_gp = gp
+			if target_gp == Vector2i.ZERO and not slots.is_empty():
+				target_gp = slots[0]
+			var motivo_col := detalle if detalle != "" else GameState.tr_es_en("Impacto %.2f m/s" % velocidad_impacto, "Impact %.2f m/s" % velocidad_impacto)
+			chm.aplicar_dano_slot(target_gp, clampf(dano * 1.15, 5.0, 100.0), motivo_col)
+			if target_gp != Vector2i.ZERO and chm.estados_piezas.has(Vector2i.ZERO):
+				chm.aplicar_dano_slot(Vector2i.ZERO, dano * 0.35, motivo_col)
+
+		var bus := get_node_or_null("/root/MissionLogBus")
+		if bus != null and bus.has_method("registrar"):
+			bus.registrar(
+				"FALLO" if integridad_casco <= 0.0 else "AVISO",
+				GameState.tr_es_en("Colisión %.2f m/s (-%.0f%% casco): %s" % [velocidad_impacto, dano, detalle], "Collision %.2f m/s (-%.0f%% hull): %s" % [velocidad_impacto, dano, detalle]),
+				"impact",
+				0.5,
+				false
+			)
+
 		if integridad_casco <= 0.0 and not _mision_fallida_emitida:
 			_mision_fallida_emitida = true
+			if chm != null and chm.has_method("desprender_y_explotar_pieza") and chm.estados_piezas.has(Vector2i.ZERO):
+				chm.desprender_y_explotar_pieza(Vector2i.ZERO, detalle)
 			GameState.emitir_alerta(GameState.tr_ui("dmg_crit_al"), "danger")
 			GameState.finalizar_mision(false, {
 				"motivo": GameState.tr_ui("dmg_crit_mot", [velocidad_impacto, limite]),

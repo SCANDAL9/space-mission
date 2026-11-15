@@ -241,6 +241,14 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "Abortar al Hangar"
 
+[node name="BtnBitacora" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/BottomActRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Log [L]"
+
 [node name="BtnPausa" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/BottomActRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(64, 0)
@@ -248,6 +256,98 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "[Esc]"
+
+[node name="PanelBitacora" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(336, 260)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -348.0
+offset_top = 116.0
+offset_right = -12.0
+offset_bottom = 390.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud_panel")
+
+[node name="LogMarginVBox" type="VBoxContainer" parent="Root/PanelBitacora"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="LogHeaderRow" type="HBoxContainer" parent="Root/PanelBitacora/LogMarginVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="LblBitacoraTitulo" type="Label" parent="Root/PanelBitacora/LogMarginVBox/LogHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.58, 0.85, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "STATUS & BITÁCORA [L]"
+
+[node name="FilterRow" type="HBoxContainer" parent="Root/PanelBitacora/LogMarginVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="BtnFiltroTodas" type="Button" parent="Root/PanelBitacora/LogMarginVBox/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "TODAS"
+
+[node name="BtnFiltroInfo" type="Button" parent="Root/PanelBitacora/LogMarginVBox/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "INFO"
+
+[node name="BtnFiltroAviso" type="Button" parent="Root/PanelBitacora/LogMarginVBox/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "AVISO"
+
+[node name="BtnFiltroFallo" type="Button" parent="Root/PanelBitacora/LogMarginVBox/FilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "FALLO"
+
+[node name="LblSubsistemas" type="Label" parent="Root/PanelBitacora/LogMarginVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(312, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.92, 0.98, 1)
+theme_override_font_sizes/font_size = 10
+text = "Prop: 100% | Estr: 100% | Térm: 100% | Ener: 100% | Cien: 100%"
+
+[node name="ScrollBitacora" type="ScrollContainer" parent="Root/PanelBitacora/LogMarginVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+horizontal_scroll_mode = 0
+
+[node name="BitacoraVBox" type="VBoxContainer" parent="Root/PanelBitacora/LogMarginVBox/ScrollBitacora"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 3
 
 [node name="PanelAlerta" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true

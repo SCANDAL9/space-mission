@@ -244,7 +244,36 @@ func _renderizar_decisiones(resumen: Dictionary, tel: Dictionary) -> void:
 	var structured: Array = resumen.get("decisiones_estructuradas", tel.get("decisiones_estructuradas", []))
 	var log_items: Array = resumen.get("decisiones_log", tel.get("decisiones_log", []))
 
-	if structured.is_empty() and log_items.is_empty():
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null and chm.has_method("obtener_resumen_subsistemas"):
+		var sr: Dictionary = chm.obtener_resumen_subsistemas()
+		var sub_txt := GameState.tr_es_en(
+			"Estado final de subsistemas · Propulsión %d%% · Estructura %d%% · Térmica %d%% · Energía %d%% · Ciencia %d%% (Averías: %d, Fugas: %d)" % [
+				roundi(float(sr.get("propulsion", 100.0))),
+				roundi(float(sr.get("estructura", 100.0))),
+				roundi(float(sr.get("termica", 100.0))),
+				roundi(float(sr.get("energia", 100.0))),
+				roundi(float(sr.get("ciencia", 100.0))),
+				int(sr.get("piezas_danadas", 0)),
+				int(sr.get("fugas_activas", 0))
+			],
+			"Final Subsystem Status · Propulsion %d%% · Structure %d%% · Thermal %d%% · Power %d%% · Science %d%% (Damaged: %d, Leaks: %d)" % [
+				roundi(float(sr.get("propulsion", 100.0))),
+				roundi(float(sr.get("estructura", 100.0))),
+				roundi(float(sr.get("termica", 100.0))),
+				roundi(float(sr.get("energia", 100.0))),
+				roundi(float(sr.get("ciencia", 100.0))),
+				int(sr.get("piezas_danadas", 0)),
+				int(sr.get("fugas_activas", 0))
+			]
+		)
+		var sub_sev := "danger" if int(sr.get("fugas_activas", 0)) > 0 else ("warning" if int(sr.get("piezas_danadas", 0)) > 0 else "ok")
+		_agregar_fila_decision(sub_txt, sub_sev, "subsistemas", -1.0)
+
+	var bus := get_node_or_null("/root/MissionLogBus")
+	var bus_entries: Array = bus.obtener_entradas("TODAS") if (bus != null and bus.has_method("obtener_entradas")) else []
+
+	if structured.is_empty() and log_items.is_empty() and bus_entries.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = GameState.tr_es_en(
 			"• No se registraron eventos críticos adicionales durante el vuelo.",
@@ -270,6 +299,15 @@ func _renderizar_decisiones(resumen: Dictionary, tel: Dictionary) -> void:
 		for entry in log_items:
 			var texto := str(entry)
 			_agregar_fila_decision(texto, _clasificar_severidad_texto(texto), "", -1.0)
+
+	for b_item in bus_entries:
+		if not (b_item is Dictionary):
+			continue
+		var b_sev_raw := str(b_item.get("severidad", "INFO"))
+		var b_sev := "danger" if b_sev_raw == "FALLO" else ("warning" if b_sev_raw == "AVISO" else "ok")
+		var b_txt := "[%s] %s" % [str(b_item.get("timestamp", "T+00:00")), str(b_item.get("mensaje", ""))]
+		var b_t := float(b_item.get("tiempo_seg", -1.0))
+		_agregar_fila_decision(b_txt, b_sev, "bitacora", b_t)
 
 
 func _clasificar_severidad_texto(texto: String) -> String:

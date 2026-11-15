@@ -26,7 +26,16 @@ const FLECHAS_DIR := ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
 @onready var _btn_modo_piloto: Button = %BtnModoPiloto
 @onready var _btn_idioma: Button = %BtnIdioma
 @onready var _btn_abortar: Button = %BtnAbortar
+@onready var _btn_bitacora: Button = %BtnBitacora
 @onready var _btn_pausa: Button = %BtnPausa
+@onready var _panel_bitacora: PanelContainer = %PanelBitacora
+@onready var _lbl_bitacora_titulo: Label = %LblBitacoraTitulo
+@onready var _lbl_subsistemas: Label = %LblSubsistemas
+@onready var _bitacora_vbox: VBoxContainer = %BitacoraVBox
+@onready var _btn_filtro_todas: Button = %BtnFiltroTodas
+@onready var _btn_filtro_info: Button = %BtnFiltroInfo
+@onready var _btn_filtro_aviso: Button = %BtnFiltroAviso
+@onready var _btn_filtro_fallo: Button = %BtnFiltroFallo
 @onready var _panel_alerta: PanelContainer = %PanelAlerta
 @onready var _alert_icon: TextureRect = %AlertIcon
 @onready var _lbl_alerta: Label = %LblAlerta
@@ -42,6 +51,8 @@ var _cola_alertas: Array[Dictionary] = []
 var _hud_accum: float = 0.0
 var _fx_mat: ShaderMaterial = null
 var _confirm_abort: ConfirmationDialog = null
+var _filtro_bitacora: String = "TODAS"
+var _bitacora_abierta: bool = false
 
 
 func _ready() -> void:
@@ -62,13 +73,35 @@ func _ready() -> void:
 	_btn_modo_piloto.pressed.connect(_on_modo_piloto_pressed)
 	_btn_idioma.pressed.connect(_on_idioma_pressed)
 	_btn_abortar.pressed.connect(_on_abortar_pressed)
+	if _btn_bitacora != null:
+		_btn_bitacora.pressed.connect(toggle_bitacora)
 	_btn_pausa.pressed.connect(_on_pausa_pressed)
 
+	if _btn_filtro_todas != null:
+		_btn_filtro_todas.pressed.connect(_on_filtro_bitacora.bind("TODAS"))
+		_btn_filtro_info.pressed.connect(_on_filtro_bitacora.bind("INFO"))
+		_btn_filtro_aviso.pressed.connect(_on_filtro_bitacora.bind("AVISO"))
+		_btn_filtro_fallo.pressed.connect(_on_filtro_bitacora.bind("FALLO"))
+
+	var bus := get_node_or_null("/root/MissionLogBus")
+	if bus != null:
+		if bus.has_signal("log_agregado") and not bus.log_agregado.is_connected(_on_log_agregado):
+			bus.log_agregado.connect(_on_log_agregado)
+		if bus.has_signal("log_limpiado") and not bus.log_limpiado.is_connected(_refrescar_bitacora):
+			bus.log_limpiado.connect(_refrescar_bitacora)
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null and chm.has_signal("salud_actualizada") and not chm.salud_actualizada.is_connected(_refrescar_subsistemas):
+		chm.salud_actualizada.connect(_refrescar_subsistemas)
+
+	if _panel_bitacora != null:
+		_panel_bitacora.visible = false
 	_panel_alerta.visible = false
 	_banner_resultado.visible = false
 	_offscreen_arrow.visible = false
 	_actualizar_controles_idioma()
 	_refrescar_telemetria()
+	_refrescar_subsistemas()
+	_refrescar_bitacora()
 
 
 func _configurar_estilo() -> void:
@@ -82,6 +115,9 @@ func _configurar_estilo() -> void:
 	OrbitalTheme.apply_button_variant(_btn_sas, "ghost")
 	OrbitalTheme.apply_button_variant(_btn_modo_piloto, "default")
 	OrbitalTheme.apply_button_variant(_btn_idioma, "ghost")
+	if _btn_bitacora != null:
+		OrbitalTheme.apply_button_variant(_btn_bitacora, "ghost")
+		_btn_bitacora.focus_mode = Control.FOCUS_NONE
 	OrbitalTheme.apply_button_variant(_btn_abortar, "danger")
 	OrbitalTheme.apply_button_variant(_btn_pausa, "ghost")
 
@@ -123,6 +159,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var escena: String = str(GameState.obtener_config_mision_actual().get("escena", ""))
 		if escena != "" and ResourceLoader.exists(escena):
 			AudioFX.transition_to_scene(escena)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_L:
+		toggle_bitacora()
 		get_viewport().set_input_as_handled()
 
 
@@ -321,10 +361,13 @@ func _refrescar_telemetria() -> void:
 	_lbl_ciencia_casco.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"] if integridad < 50.0 else OrbitalTheme.PALETTE["text_primary"])
 
 	var modo_fino: bool = bool(iss.get("modo_fino_activo", false))
+	var thr_pct := roundi(clampf(float(tel.get("throttle", 1.0)), 0.0, 1.0) * 100.0)
+	var etapa_idx := maxi(1, int(tel.get("etapa_actual", 1)))
 	var hay_mando := not Input.get_connected_joypads().is_empty()
 	var etiqueta_fino := "□" if hay_mando else "Shift"
-	_lbl_modo_fino.text = GameState.tr_es_en("RCS [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"], "RCS [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"])
+	_lbl_modo_fino.text = "S%d %d%% | RCS[%s]:%s" % [etapa_idx, thr_pct, etiqueta_fino, "ON" if modo_fino else "OFF"]
 	_lbl_modo_fino.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"] if modo_fino else OrbitalTheme.PALETTE["text_secondary"])
+	_refrescar_subsistemas()
 
 	if _btn_sas != null:
 		var sas_on := bool(tel.get("sas_activo", false))
@@ -428,9 +471,19 @@ func _actualizar_controles_idioma() -> void:
 		_btn_modo_piloto.focus_mode = Control.FOCUS_NONE
 	if _btn_abortar != null:
 		_btn_abortar.text = GameState.tr_es_en("Abortar al Hangar", "Abort to Hangar")
+	if _btn_bitacora != null:
+		_btn_bitacora.text = GameState.tr_es_en("Log [L]", "Log [L]")
 	if _btn_pausa != null:
 		_btn_pausa.text = GameState.tr_es_en("Pausa", "Pause")
+	if _lbl_bitacora_titulo != null:
+		_lbl_bitacora_titulo.text = GameState.tr_es_en("STATUS & BITÁCORA [L]", "SHIP STATUS & LOG [L]")
+	if _btn_filtro_todas != null:
+		_btn_filtro_todas.text = GameState.tr_es_en("TODAS", "ALL")
+		_btn_filtro_info.text = "INFO"
+		_btn_filtro_aviso.text = GameState.tr_es_en("AVISO", "WARN")
+		_btn_filtro_fallo.text = GameState.tr_es_en("FALLO", "FAIL")
 	_actualizar_hints_controles()
+	_refrescar_subsistemas()
 
 
 func _actualizar_hints_controles() -> void:
@@ -439,24 +492,24 @@ func _actualizar_hints_controles() -> void:
 	var extra_act := ""
 	if GameState.mision_actual == "lado_oscuro":
 		extra_act = GameState.tr_es_en(" | R: Repetidor", " | R: Relay")
-	elif GameState.mision_actual == "marte":
+	elif GameState.mision_actual == "marte" or GameState.mision_actual == "retorno_tierra":
 		var tecla_p := "○" if not Input.get_connected_joypads().is_empty() else "P"
 		extra_act = GameState.tr_es_en(" | %s: Paracaídas" % tecla_p, " | %s: Chute" % tecla_p)
 
 	if GameState.es_modo_automatico():
 		_lbl_controles_hint.text = GameState.tr_es_en(
-			"AUTOPILOTO ACTIVO [F]: Control automático | C: Cámara | Esc: Pausa",
-			"AUTOPILOT ACTIVE [F]: Automated flight | C: Camera | Esc: Pause"
+			"AUTOPILOTO [F]: Control automático | L: Bitácora | C: Cámara | Esc: Pausa",
+			"AUTOPILOT [F]: Automated flight | L: Log | C: Camera | Esc: Pause"
 		)
 	elif Input.get_connected_joypads().is_empty():
 		_lbl_controles_hint.text = GameState.tr_es_en(
-			"WASD: Empuje | Q/E: Rotar | Shift: Fino | Espacio: Freno | T: SAS | F: Auto | C: Cám%s" % extra_act,
-			"WASD: Thrust | Q/E: Rot | Shift: Fine | Space: Brake | T: SAS | F: Auto | C: Cam%s" % extra_act
+			"WASD: Empuje | Q/E: Rot | Shift/Z: Throttle | Esp: Etapa | T/V: SAS | F: Auto | L: Log%s" % extra_act,
+			"WASD: Thrust | Q/E: Rot | Shift/Z: Throttle | Space: Stage | T/V: SAS | F: Auto | L: Log%s" % extra_act
 		)
 	else:
 		_lbl_controles_hint.text = GameState.tr_es_en(
-			"Stick Izq/R2: Empuje | Stick Der/L1-R1: Rot | □: Fino | ✕: Freno | F: Auto | △: Cám%s" % extra_act,
-			"Stick Izq/R2: Thrust | R-Stick/L1-R1: Rot | □: Fine | ✕: Brake | F: Auto | △: Cam%s" % extra_act
+			"Stick Izq/R2: Empuje | Stick Der/L1-R1: Rot | □: Fino | ✕: Etapa | F: Auto | L: Log | △: Cám%s" % extra_act,
+			"Stick Izq/R2: Thrust | R-Stick/L1-R1: Rot | □: Fine | ✕: Stage | F: Auto | L: Log | △: Cam%s" % extra_act
 		)
 
 
@@ -581,3 +634,94 @@ func _on_abortar_pressed() -> void:
 	_confirm_abort.ok_button_text = GameState.tr_es_en("Abortar", "Abort")
 	_confirm_abort.cancel_button_text = GameState.tr_es_en("Continuar", "Continue")
 	_confirm_abort.popup_centered()
+
+
+func toggle_bitacora() -> void:
+	_bitacora_abierta = not _bitacora_abierta
+	if _panel_bitacora != null:
+		_panel_bitacora.visible = _bitacora_abierta
+	if _btn_bitacora != null:
+		OrbitalTheme.apply_button_variant(_btn_bitacora, "primary" if _bitacora_abierta else "ghost")
+		_btn_bitacora.focus_mode = Control.FOCUS_NONE
+	if _bitacora_abierta:
+		_refrescar_subsistemas()
+		_refrescar_bitacora()
+
+
+func _on_filtro_bitacora(filtro: String) -> void:
+	_filtro_bitacora = filtro
+	AudioFX.play_ui("click")
+	_refrescar_bitacora()
+
+
+func _on_log_agregado(_entrada: Dictionary) -> void:
+	if _bitacora_abierta:
+		_refrescar_bitacora()
+
+
+func _refrescar_subsistemas() -> void:
+	if _lbl_subsistemas == null:
+		return
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm == null or not chm.has_method("obtener_resumen_subsistemas"):
+		_lbl_subsistemas.text = GameState.tr_es_en("Subsistemas: 100%", "Subsystems: 100%")
+		return
+	var r: Dictionary = chm.obtener_resumen_subsistemas()
+	var fugas := int(r.get("fugas_activas", 0))
+	var leak_tag := (GameState.tr_es_en(" | FUGAS:%d" % fugas, " | LEAKS:%d" % fugas)) if fugas > 0 else ""
+	_lbl_subsistemas.text = GameState.tr_es_en(
+		"Prop:%d%% Estr:%d%% Térm:%d%% Ener:%d%% Cien:%d%%%s" % [
+			roundi(float(r.get("propulsion", 100.0))),
+			roundi(float(r.get("estructura", 100.0))),
+			roundi(float(r.get("termica", 100.0))),
+			roundi(float(r.get("energia", 100.0))),
+			roundi(float(r.get("ciencia", 100.0))),
+			leak_tag
+		],
+		"Prop:%d%% Struct:%d%% Therm:%d%% Pow:%d%% Sci:%d%%%s" % [
+			roundi(float(r.get("propulsion", 100.0))),
+			roundi(float(r.get("estructura", 100.0))),
+			roundi(float(r.get("termica", 100.0))),
+			roundi(float(r.get("energia", 100.0))),
+			roundi(float(r.get("ciencia", 100.0))),
+			leak_tag
+		]
+	)
+	var avg := float(r.get("promedio_total", 100.0))
+	_lbl_subsistemas.add_theme_color_override(
+		"font_color",
+		OrbitalTheme.PALETTE["danger"] if (avg < 55.0 or fugas > 0) else (OrbitalTheme.PALETTE["amber"] if avg < 85.0 else Color(0.78, 0.94, 0.96))
+	)
+
+
+func _refrescar_bitacora() -> void:
+	if _bitacora_vbox == null:
+		return
+	for c in _bitacora_vbox.get_children():
+		_bitacora_vbox.remove_child(c)
+		c.queue_free()
+
+	var bus := get_node_or_null("/root/MissionLogBus")
+	var entradas: Array = bus.obtener_entradas(_filtro_bitacora) if (bus != null and bus.has_method("obtener_entradas")) else []
+	if entradas.is_empty():
+		var empty := Label.new()
+		empty.text = GameState.tr_es_en("Sin eventos registrados en este filtro.", "No events recorded for this filter.")
+		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_color_override("font_color", OrbitalTheme.PALETTE["text_secondary"])
+		_bitacora_vbox.add_child(empty)
+		return
+
+	var start_idx := maxi(0, entradas.size() - 40)
+	for i in range(entradas.size() - 1, start_idx - 1, -1):
+		var ent: Dictionary = entradas[i]
+		var sev := str(ent.get("severidad", "INFO"))
+		var ts := str(ent.get("timestamp", "T+00:00"))
+		var msg := str(ent.get("mensaje", ""))
+		var row := Label.new()
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_font_size_override("font_size", 11)
+		row.text = "[%s] [%s] %s" % [ts, sev, msg]
+		var col := OrbitalTheme.PALETTE["danger"] if sev == "FALLO" else (OrbitalTheme.PALETTE["amber"] if sev == "AVISO" else Color(0.84, 0.94, 1.0))
+		row.add_theme_color_override("font_color", col)
+		_bitacora_vbox.add_child(row)

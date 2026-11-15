@@ -385,6 +385,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		GameState.telemetria["presion_dinamica_q"] = 0.0
 
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null and chm.has_method("procesar_tick"):
+		var temp_c := float(GameState.telemetria.get("temperatura", 20.0))
+		var q_val := float(GameState.telemetria.get("presion_dinamica_q", 0.0))
+		var escudo_alineado := bool(GameState.telemetria.get("escudo_alineado", true))
+		chm.procesar_tick(delta, temp_c, q_val, escudo_alineado)
+
 	var raw_main := 0.0
 	var raw_rev := 0.0
 	var raw_left := 0.0
