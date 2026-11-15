@@ -3,7 +3,7 @@ extends Control
 ## Mission selector screen (run/main_scene) for Odisea Orbital.
 ## Lists all 5 missions from GameState.MISIONES_CONFIG and launches Hangar3D for enabled missions.
 
-const ORDEN_MISIONES: Array[String] = ["luna", "lado_oscuro", "sol", "iss", "marte"]
+const ORDEN_MISIONES: Array[String] = ["luna", "lado_oscuro", "sol", "marte", "iss"]
 
 @onready var _destacada_box: VBoxContainer = %DestacadaBox
 @onready var _proximas_grid: GridContainer = %ProximasGrid
@@ -31,6 +31,11 @@ func _construir_tarjetas() -> void:
 			_destacada_box.add_child(tarjeta)
 		else:
 			_proximas_grid.add_child(tarjeta)
+
+	var label_proximas := get_node_or_null("Margen/RootVBox/CardsScroll/CardsVBox/LabelProximas") as CanvasItem
+	if label_proximas != null:
+		label_proximas.visible = _proximas_grid.get_child_count() > 0
+	_proximas_grid.visible = _proximas_grid.get_child_count() > 0
 
 
 func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> PanelContainer:

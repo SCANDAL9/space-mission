@@ -72,6 +72,21 @@ func _cargar_reporte() -> void:
 			temp_pico,
 			"Equipado" if esc_ok else "Ausente"
 		]
+	elif GameState.mision_actual == "marte":
+		var luna: Dictionary = GameState.luna_progreso
+		var marte: Dictionary = GameState.marte_progreso
+		var vel_at: float = float(resumen.get("velocidad_aterrizaje", luna.get("velocidad_impacto_final", 0.0)))
+		var para_ok := bool(resumen.get("paracaidas_desplegado", marte.get("paracaidas_desplegado", false)))
+		var lag: float = float(resumen.get("latencia_seg", marte.get("latencia_seg", 1.5)))
+		var patas_eq := bool(luna.get("patas_equipadas", false))
+		var patas_int := bool(resumen.get("patas_intactas", luna.get("patas_intactas", false)))
+		var estado_patas := "Intactas" if (patas_eq and patas_int) else ("Rotas" if patas_eq else "No equipadas")
+		detalle_mision = "Aterrizaje: %.2f m/s  |  Paracaídas: %s  |  Latencia: %.1fs  |  Patas: %s" % [
+			vel_at,
+			"Desplegado" if para_ok else "No desplegado",
+			lag,
+			estado_patas
+		]
 	else:
 		var fases_ok: int = int(resumen.get("fases_completadas", GameState.iss_progreso.get("fases_completadas", []).size()))
 		var est_masa: float = float(resumen.get("estacion_masa", GameState.iss_progreso.get("estacion_masa", 1200.0)))
@@ -116,8 +131,8 @@ func _cargar_reporte() -> void:
 			row_style.set_border_width_all(1)
 			row_style.set_content_margin_all(10)
 
-			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto or "volcó" in texto or "volcada" in texto or "rotas" in texto or "superó" in texto or "fuera de zona" in texto.to_lower() or "Apagón" in texto or "crítica" in texto or "derriti" in texto or "Sin Escudo" in texto)
-			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto or "Sin patas" in texto or "Sin Patas" in texto or "insuficiente" in texto or "Sin Satélite" in texto or "soltado tarde" in texto or "ajustada" in texto or "frágil" in texto or "Sin Radiadores" in texto)
+			var es_alerta := ("excedió" in texto or "brusco" in texto or "agotó" in texto or "sin energía" in texto or "CRÍTICO" in texto or "Colisión" in texto or "integridad" in texto or "volcó" in texto or "volcada" in texto or "rotas" in texto or "superó" in texto or "fuera de zona" in texto.to_lower() or "Apagón" in texto or "crítica" in texto or "derriti" in texto or "Sin Escudo" in texto or "Fallo térmico" in texto)
+			var es_aviso := ("asimétrico" in texto or "negativo" in texto or "Sin Propulsores" in texto or "reserva orbital" in texto or "Sin patas" in texto or "Sin Patas" in texto or "insuficiente" in texto or "Sin Satélite" in texto or "soltado tarde" in texto or "ajustada" in texto or "frágil" in texto or "Sin Radiadores" in texto or "Sin Paracaídas" in texto or "Sin Computadora" in texto or "Input Lag completo" in texto)
 
 			var prefijo := "✓ "
 			var color_txt := Color(0.84, 0.96, 0.88)

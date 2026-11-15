@@ -49,9 +49,11 @@ func _refrescar_telemetria() -> void:
 	var luna: Dictionary = GameState.luna_progreso
 	var oscuro: Dictionary = GameState.oscuro_progreso
 	var sol: Dictionary = GameState.sol_progreso
+	var marte: Dictionary = GameState.marte_progreso
 	var es_luna := GameState.mision_actual == "luna"
 	var es_oscuro := GameState.mision_actual == "lado_oscuro"
 	var es_sol := GameState.mision_actual == "sol"
+	var es_marte := GameState.mision_actual == "marte"
 	var apagon := es_oscuro and (bool(oscuro.get("en_apagon", false)) or float(tel.get("senal_tierra", 100.0)) <= 5.0)
 
 	var vel_vec: Vector2 = tel.get("velocidad", Vector2.ZERO)
@@ -62,7 +64,7 @@ func _refrescar_telemetria() -> void:
 		_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
 		_lbl_distancia.text = "ZONA: -- (A CIEGAS)"
 		_lbl_distancia.add_theme_color_override("font_color", Color(1.0, 0.52, 0.36))
-	elif es_luna or es_oscuro:
+	elif es_luna or es_oscuro or es_marte:
 		var patas_ok := bool(luna.get("patas_intactas", false)) and bool(luna.get("patas_equipadas", false))
 		var vel_lim: float = 5.0 if patas_ok else 2.5
 		_lbl_velocidad.text = "VEL: %.2f m/s (< %.2f)" % [rapidez, vel_lim]
@@ -162,6 +164,21 @@ func _refrescar_telemetria() -> void:
 		var flujo: float = float(sol.get("flujo_neto", 0.0))
 		_lbl_estacion_com.text = "FLUJO: %+.0f°C/s" % flujo
 		_lbl_estacion_com.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32) if flujo > 40.0 else (Color(1.0, 0.78, 0.25) if flujo > 0.0 else Color(0.45, 0.92, 1.0)))
+	elif es_marte:
+		var altitud: float = float(tel.get("altitud", 0.0))
+		var dens: float = float(marte.get("densidad_atm", 0.0)) * 100.0
+		_lbl_fase_iss.text = "ALT: %.1f m | ATM %.0f%%" % [altitud, dens]
+		_lbl_fase_iss.add_theme_color_override("font_color", Color(0.95, 0.78, 0.6))
+
+		var para_eq := bool(marte.get("tiene_paracaidas", false))
+		var para_on := bool(marte.get("paracaidas_desplegado", false))
+		var para_pend := bool(marte.get("despliegue_pendiente", false))
+		var lag: float = float(marte.get("latencia_seg", 1.5))
+		var en_cola: int = int(marte.get("comandos_en_cola", 0))
+		var para_txt := "PARA: ABIERTO" if para_on else ("PARA: ABRIENDO..." if para_pend else ("PARA: [P/○]" if para_eq else "SIN PARA"))
+		var lag_txt := "LAG %.1fs [COLA]" % lag if en_cola > 0 else "LAG %.1fs" % lag
+		_lbl_estacion_com.text = "%s | %s" % [para_txt, lag_txt]
+		_lbl_estacion_com.add_theme_color_override("font_color", Color(1.0, 0.75, 0.28) if en_cola > 0 else (Color(0.35, 0.95, 0.72) if para_on else Color(0.9, 0.94, 1.0)))
 	elif es_luna:
 		var altitud: float = float(tel.get("altitud", 0.0))
 		_lbl_fase_iss.text = "ALTITUD: %.1f m | GRAV 1.62" % altitud
@@ -185,9 +202,9 @@ func _refrescar_telemetria() -> void:
 		_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
 	else:
 		_lbl_temp_senal.text = "TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal]
-		if es_sol and temp >= 750.0:
+		if (es_sol or es_marte) and temp >= 750.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
-		elif es_sol and temp >= 450.0:
+		elif (es_sol or es_marte) and temp >= 450.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.78, 0.28))
 		else:
 			_lbl_temp_senal.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
@@ -212,11 +229,15 @@ func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 func _actualizar_hints_controles() -> void:
 	if _lbl_controles_hint == null:
 		return
-	var extra_rep := "  |  R: Soltar Repetidor" if GameState.mision_actual == "lado_oscuro" else ""
+	var extra_act := ""
+	if GameState.mision_actual == "lado_oscuro":
+		extra_act = "  |  R: Soltar Repetidor"
+	elif GameState.mision_actual == "marte":
+		extra_act = "  |  %s: Desplegar Paracaídas" % ("○" if not Input.get_connected_joypads().is_empty() else "P")
 	if Input.get_connected_joypads().is_empty():
-		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  C: Cámara%s" % extra_rep
+		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  C: Cámara%s" % extra_act
 	else:
-		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara%s" % extra_rep
+		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara%s" % extra_act
 
 
 func _flecha_para_vector(v: Vector2) -> String:

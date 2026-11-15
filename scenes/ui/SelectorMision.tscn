@@ -61,7 +61,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.35, 0.95, 0.75, 1)
 theme_override_font_sizes/font_size = 14
-text = "Misiones Activas: 1, 2, 3 y 5 (Falta Misión 4: Marte)"
+text = "Campaña Completa Activa: 5 / 5 Misiones"
 
 [node name="CardsScroll" type="ScrollContainer" parent="Margen/RootVBox"]
 layout_mode = 2
