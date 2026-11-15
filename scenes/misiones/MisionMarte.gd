@@ -1,0 +1,618 @@
+extends Node3D
+
+## Mission 4: Descenso en Marte (Atmósfera y Latencia).
+## Simulates Martian gravity (3.71 m/s^2), progressive atmospheric density,
+## lateral wind turbulence (mitigated by Computadora de Vuelo), entry friction heating
+## (mitigated by Escudo Térmico), deployable supersonic parachute ([P] / Circle),
+## and real Earth-Mars command latency handled in ControlVuelo.gd.
+
+const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+
+const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
+const SCENE_HUD := "res://scenes/ui/HUD.tscn"
+
+const GRAVEDAD_MARTE: float = 3.71
+const ALTITUD_ATMOSFERA_TOPE: float = 24.0
+const RADIO_ZONA_SEGURA: float = 3.8
+const VELOCIDAD_MAX_CON_PATAS: float = 5.0
+const VELOCIDAD_MAX_SIN_PATAS: float = 2.5
+const INCLINACION_MAX_RAD: float = 0.45
+const TIEMPO_ESTABILIZACION: float = 0.45
+const TEMP_CRITICA_MARTE: float = 1000.0
+const POSICION_INICIO_NAVE := Vector3(-2.5, 22.0, 0.0)
+
+@onready var superficie_marte: StaticBody3D = $SuperficieMarte
+@onready var fallback_camera: Camera3D = $FallbackCamera
+
+var jugador: Node3D = null
+var hud_instance: Node = null
+var pad_mat: StandardMaterial3D = null
+var beacon_mats: Array[StandardMaterial3D] = []
+var paracaidas_visual: Node3D = null
+
+var mision_terminada: bool = false
+var _altura_piezas_bajas: float = -1.27
+var _vel_previa_frame: Vector2 = Vector2.ZERO
+var _tiempo_en_suelo_estable: float = 0.0
+var _cooldown_impacto: float = 0.0
+var _telemetria_sync_timer: float = 0.0
+var _pulse_time: float = 0.0
+var _aviso_paracaidas_enviado: bool = false
+var _aviso_calor_enviado: bool = false
+var _tiempo_sobre_critica: float = 0.0
+
+
+func _ready() -> void:
+	_inicializar_gamestate()
+	_crear_campo_polvo_y_estrellas()
+	_construir_terreno_y_pad()
+	_instanciar_jugador()
+	_crear_visual_paracaidas()
+	_instanciar_hud()
+	_configurar_camara_respaldo()
+
+	if not GameState.mision_finalizada.is_connected(_on_mision_finalizada):
+		GameState.mision_finalizada.connect(_on_mision_finalizada)
+
+	var lag: float = float(GameState.marte_progreso.get("latencia_seg", 1.5))
+	var limite := _obtener_limite_aterrizaje()
+	GameState.emitir_alerta(
+		"Entrada en Marte (3.71 m/s², lag %.1fs): Despliega paracaídas [P / ○] y aterriza a < %.1f m/s." % [lag, limite],
+		"info"
+	)
+
+
+func _inicializar_gamestate() -> void:
+	if GameState.mision_actual != "marte":
+		GameState.configurar_mision("marte")
+
+	if GameState.piezas_instaladas.is_empty():
+		GameState.cargar_preset_marte()
+		GameState.preparar_vuelo()
+	elif GameState.telemetria.get("decisiones_log", []).is_empty():
+		GameState.preparar_vuelo()
+
+	var min_grid_y: int = 0
+	for item in GameState.piezas_instaladas:
+		if item is Dictionary:
+			var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+			min_grid_y = mini(min_grid_y, gp.y)
+	_altura_piezas_bajas = float(min_grid_y) * 0.9 - 0.37
+
+	mision_terminada = false
+	_tiempo_en_suelo_estable = 0.0
+	_cooldown_impacto = 0.0
+	_aviso_paracaidas_enviado = false
+	_aviso_calor_enviado = false
+	_tiempo_sobre_critica = 0.0
+	GameState.luna_progreso["zona_objetivo"] = Vector2.ZERO
+	GameState.luna_progreso["aterrizado"] = false
+	GameState.marte_progreso["paracaidas_desplegado"] = false
+	GameState.marte_progreso["despliegue_pendiente"] = false
+	GameState.marte_progreso["despliegue_timer"] = 0.0
+	GameState.marte_progreso["aterrizado"] = false
+	GameState.marte_progreso["temp_pico"] = 20.0
+	GameState.stats_actualizados.emit()
+
+
+func _crear_campo_polvo_y_estrellas() -> void:
+	# Capa tenue atmosférica ámbar-rojiza en horizonte
+	var horizonte := MeshInstance3D.new()
+	horizonte.name = "BrumaHorizonteMarte"
+	var h_mesh := BoxMesh.new()
+	h_mesh.size = Vector3(110.0, 14.0, 1.0)
+	horizonte.mesh = h_mesh
+	horizonte.position = Vector3(0.0, 6.0, -24.0)
+	var h_mat := PartMeshFactoryScript.make_material(Color(0.55, 0.22, 0.11, 0.65), 0.0, 1.0, Color(0.45, 0.16, 0.08), 0.5)
+	h_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	h_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	horizonte.material_override = h_mat
+	add_child(horizonte)
+
+	# Estrellas tenues en alta atmósfera
+	var starfield := MultiMeshInstance3D.new()
+	starfield.name = "EstrellasMarte"
+	var star_mesh := SphereMesh.new()
+	star_mesh.radius = 0.048
+	star_mesh.height = 0.096
+	star_mesh.radial_segments = 6
+	star_mesh.rings = 4
+	var star_mat := PartMeshFactoryScript.make_material(Color(1.0, 0.92, 0.85), 0.0, 1.0, Color(1.0, 0.88, 0.8), 1.2)
+	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	star_mesh.material = star_mat
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = star_mesh
+	mm.instance_count = 95
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20210218 # Perseverance landing date
+	for i in range(mm.instance_count):
+		var pos := Vector3(
+			rng.randf_range(-46.0, 46.0),
+			rng.randf_range(12.0, 38.0),
+			rng.randf_range(-45.0, -26.0)
+		)
+		var sc := rng.randf_range(0.5, 1.3)
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * sc), pos))
+
+	starfield.multimesh = mm
+	add_child(starfield)
+
+
+func _construir_terreno_y_pad() -> void:
+	var visual_suelo := MeshInstance3D.new()
+	var suelo_mesh := BoxMesh.new()
+	suelo_mesh.size = Vector3(90.0, 2.0, 10.0)
+	visual_suelo.mesh = suelo_mesh
+	visual_suelo.material_override = PartMeshFactoryScript.make_material(Color(0.68, 0.29, 0.14), 0.05, 0.94)
+	superficie_marte.add_child(visual_suelo)
+
+	# Rocas basálticas y dunas marcianas fuera de la zona de descenso
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19760720
+	var roca_mat := PartMeshFactoryScript.make_material(Color(0.48, 0.19, 0.11), 0.08, 0.95)
+	for i in range(22):
+		var rx := rng.randf_range(-34.0, 34.0)
+		if absf(rx) < 5.0:
+			continue
+		var roca := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		var rad := rng.randf_range(0.5, 1.65)
+		cyl.top_radius = rad * 0.45
+		cyl.bottom_radius = rad
+		cyl.height = rng.randf_range(0.45, 1.55)
+		roca.mesh = cyl
+		roca.position = Vector3(rx, 1.0 + cyl.height * 0.35, rng.randf_range(-2.0, 2.0))
+		roca.material_override = roca_mat
+		superficie_marte.add_child(roca)
+
+	# Plataforma Cráter Jezero en (0, 0, 0)
+	var pad := MeshInstance3D.new()
+	pad.name = "PlataformaJezero"
+	var pad_box := BoxMesh.new()
+	pad_box.size = Vector3(RADIO_ZONA_SEGURA * 2.0, 0.14, 2.8)
+	pad.mesh = pad_box
+	pad.position = Vector3(0.0, 1.05, 0.0)
+	pad_mat = PartMeshFactoryScript.make_material(Color(0.22, 0.62, 0.56), 0.5, 0.35, Color(0.2, 0.88, 0.72), 0.65)
+	pad.material_override = pad_mat
+	superficie_marte.add_child(pad)
+
+	beacon_mats.clear()
+	for bx in [-RADIO_ZONA_SEGURA + 0.25, RADIO_ZONA_SEGURA - 0.25]:
+		var beacon := MeshInstance3D.new()
+		var orb := SphereMesh.new()
+		orb.radius = 0.2
+		orb.height = 0.4
+		beacon.mesh = orb
+		beacon.position = Vector3(bx, 1.28, 0.85)
+		var b_mat := PartMeshFactoryScript.make_material(Color(0.25, 0.95, 0.72), 0.1, 0.2, Color(0.2, 0.95, 0.72), 1.8)
+		beacon.material_override = b_mat
+		beacon_mats.append(b_mat)
+		superficie_marte.add_child(beacon)
+
+
+func _instanciar_jugador() -> void:
+	if not ResourceLoader.exists(SCENE_NAVE):
+		push_warning("MisionMarte: No se encontró %s." % SCENE_NAVE)
+		return
+
+	var packed := load(SCENE_NAVE) as PackedScene
+	if packed == null:
+		return
+
+	var inst := packed.instantiate()
+	if not (inst is Node3D):
+		inst.queue_free()
+		return
+
+	jugador = inst as Node3D
+	jugador.position = POSICION_INICIO_NAVE
+	if not jugador.is_in_group("jugador"):
+		jugador.add_to_group("jugador")
+
+	if jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		rb.gravity_scale = GRAVEDAD_MARTE / 9.8
+		rb.linear_velocity = Vector3(0.75, -2.2, 0.0)
+		rb.angular_velocity = Vector3.ZERO
+		rb.axis_lock_linear_z = true
+		rb.axis_lock_angular_x = true
+		rb.axis_lock_angular_y = true
+
+	add_child(jugador)
+
+
+func _crear_visual_paracaidas() -> void:
+	if jugador == null:
+		return
+	paracaidas_visual = Node3D.new()
+	paracaidas_visual.name = "ParacaidasVisual"
+	paracaidas_visual.position = Vector3(0.0, 1.4, 0.0)
+	paracaidas_visual.visible = false
+	paracaidas_visual.scale = Vector3.ONE
+
+	var domo := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 1.95
+	cone.bottom_radius = 0.65
+	cone.height = 0.95
+	domo.mesh = cone
+	domo.position = Vector3(0.0, 1.85, 0.0)
+	domo.material_override = PartMeshFactoryScript.make_material(Color(0.98, 0.44, 0.14), 0.15, 0.72, Color(0.75, 0.28, 0.06), 0.18)
+	paracaidas_visual.add_child(domo)
+
+	var banda := MeshInstance3D.new()
+	var banda_cyl := CylinderMesh.new()
+	banda_cyl.top_radius = 2.02
+	banda_cyl.bottom_radius = 1.48
+	banda_cyl.height = 0.28
+	banda.mesh = banda_cyl
+	banda.position = Vector3(0.0, 2.15, 0.0)
+	banda.material_override = PartMeshFactoryScript.make_material(Color(0.96, 0.96, 0.98), 0.1, 0.65)
+	paracaidas_visual.add_child(banda)
+
+	var cuerda_mat := PartMeshFactoryScript.make_material(Color(0.84, 0.86, 0.9), 0.3, 0.5)
+	for cx in [-0.75, 0.75]:
+		var cuerda := MeshInstance3D.new()
+		var line_cyl := CylinderMesh.new()
+		line_cyl.top_radius = 0.025
+		line_cyl.bottom_radius = 0.025
+		line_cyl.height = 1.65
+		cuerda.mesh = line_cyl
+		cuerda.position = Vector3(cx * 0.55, 0.72, 0.0)
+		cuerda.rotation_degrees.z = -18.0 if cx > 0.0 else 18.0
+		cuerda.material_override = cuerda_mat
+		paracaidas_visual.add_child(cuerda)
+
+	jugador.add_child(paracaidas_visual)
+
+
+func _instanciar_hud() -> void:
+	if not ResourceLoader.exists(SCENE_HUD):
+		return
+	var packed := load(SCENE_HUD) as PackedScene
+	if packed == null:
+		return
+	hud_instance = packed.instantiate()
+	add_child(hud_instance)
+
+
+func _configurar_camara_respaldo() -> void:
+	if fallback_camera == null:
+		return
+	var viewport_cam := get_viewport().get_camera_3d()
+	if viewport_cam != null and viewport_cam != fallback_camera:
+		fallback_camera.current = false
+	else:
+		fallback_camera.current = true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mision_terminada:
+		return
+	var pulsar_despliegue: bool = false
+	if event is InputEventKey and event.pressed and not event.echo:
+		if (event as InputEventKey).keycode == KEY_P:
+			pulsar_despliegue = true
+	elif event is InputEventJoypadButton and event.pressed:
+		if (event as InputEventJoypadButton).button_index == JOY_BUTTON_B:
+			pulsar_despliegue = true
+
+	if pulsar_despliegue:
+		attempt_deploy_parachute(false)
+
+
+func attempt_deploy_parachute(immediate: bool = false) -> Dictionary:
+	if mision_terminada:
+		return {"deployed": false, "pending": false, "motivo": "Misión finalizada."}
+	if not bool(GameState.marte_progreso.get("tiene_paracaidas", false)):
+		GameState.emitir_alerta("No hay Paracaídas Supersónico equipado en esta nave.", "danger")
+		return {"deployed": false, "pending": false, "motivo": "Sin paracaídas equipado."}
+	if bool(GameState.marte_progreso.get("paracaidas_desplegado", false)):
+		return {"deployed": true, "pending": false, "motivo": "Paracaídas ya desplegado."}
+
+	if immediate:
+		_activar_paracaidas_ahora()
+		return {"deployed": true, "pending": false, "motivo": "Paracaídas desplegado."}
+
+	if not bool(GameState.marte_progreso.get("despliegue_pendiente", false)):
+		var retardo: float = float(GameState.marte_progreso.get("latencia_seg", 1.5)) * 0.5
+		GameState.marte_progreso["despliegue_pendiente"] = true
+		GameState.marte_progreso["despliegue_timer"] = retardo
+		GameState.emitir_alerta("Señal de paracaídas enviada (llegada en %.2fs)..." % retardo, "info")
+	return {"deployed": false, "pending": true, "motivo": "Despliegue en tránsito Tierra-Marte."}
+
+
+func _activar_paracaidas_ahora() -> void:
+	GameState.marte_progreso["despliegue_pendiente"] = false
+	GameState.marte_progreso["despliegue_timer"] = 0.0
+	GameState.marte_progreso["paracaidas_desplegado"] = true
+	if paracaidas_visual != null:
+		paracaidas_visual.visible = true
+		paracaidas_visual.scale = Vector3(0.15, 0.25, 0.15)
+		var tw := create_tween()
+		tw.tween_property(paracaidas_visual, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var alt := get_altitud()
+	GameState.registrar_decision(
+		"Paracaídas Supersónico desplegado a %.1f m de altitud: frenado aerodinámico activado." % alt
+	)
+	GameState.emitir_alerta("¡Paracaídas desplegado! Frenado atmosférico activo.", "info")
+	GameState.stats_actualizados.emit()
+
+
+func _physics_process(delta: float) -> void:
+	_pulse_time += delta
+	if _cooldown_impacto > 0.0:
+		_cooldown_impacto = maxf(0.0, _cooldown_impacto - delta)
+
+	if mision_terminada or jugador == null:
+		return
+
+	if bool(GameState.marte_progreso.get("despliegue_pendiente", false)):
+		var t_rest: float = float(GameState.marte_progreso.get("despliegue_timer", 0.0)) - delta
+		if t_rest <= 0.0:
+			_activar_paracaidas_ahora()
+		else:
+			GameState.marte_progreso["despliegue_timer"] = t_rest
+
+	var altitud := get_altitud()
+	var densidad_atm := clampf((ALTITUD_ATMOSFERA_TOPE - altitud) / ALTITUD_ATMOSFERA_TOPE, 0.0, 1.0)
+	GameState.marte_progreso["densidad_atm"] = densidad_atm
+
+	if altitud <= 16.0 and not _aviso_paracaidas_enviado and bool(GameState.marte_progreso.get("tiene_paracaidas", false)) and not bool(GameState.marte_progreso.get("paracaidas_desplegado", false)):
+		_aviso_paracaidas_enviado = true
+		GameState.emitir_alerta("Atmósfera densa: ¡Pulsa [P] o [○] para abrir el paracaídas!", "warning")
+
+	var vel_actual := _obtener_velocidad_vector2()
+	var rapidez := vel_actual.length()
+	var limite := _obtener_limite_aterrizaje()
+
+	if jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		_aplicar_fuerzas_atmosfericas(rb, altitud, densidad_atm, vel_actual, delta)
+		_actualizar_calor_atmosferico(rapidez, densidad_atm, delta)
+
+	_actualizar_color_pad(rapidez, limite)
+	_actualizar_telemetria(altitud, delta)
+
+	if mision_terminada:
+		return
+
+	if jugador is RigidBody3D:
+		var rb := jugador as RigidBody3D
+		var tocando_suelo := altitud <= 0.16 or rb.get_contact_count() > 0
+
+		if tocando_suelo:
+			var vel_impacto := maxf(_vel_previa_frame.length(), rapidez)
+			if _cooldown_impacto <= 0.0 and vel_impacto > limite:
+				_cooldown_impacto = 0.65
+				_tiempo_en_suelo_estable = 0.0
+				_procesar_impacto_duro(vel_impacto, limite)
+			elif rapidez < 0.85 and altitud <= 0.25:
+				var tilt := absf(wrapf(rb.rotation.z, -PI, PI))
+				if tilt > INCLINACION_MAX_RAD:
+					_procesar_volcadura(tilt)
+				else:
+					_tiempo_en_suelo_estable += delta
+					if _tiempo_en_suelo_estable >= TIEMPO_ESTABILIZACION:
+						_completar_aterrizaje_marte(vel_impacto)
+			else:
+				_tiempo_en_suelo_estable = 0.0
+		else:
+			_tiempo_en_suelo_estable = 0.0
+
+		_vel_previa_frame = vel_actual
+
+
+func _aplicar_fuerzas_atmosfericas(rb: RigidBody3D, altitud: float, densidad: float, vel: Vector2, _delta: float) -> void:
+	# Turbulencia lateral en capa media (reducida por Computadora de Vuelo)
+	var turb_factor: float = 0.0
+	if altitud > 1.8 and altitud < ALTITUD_ATMOSFERA_TOPE - 1.0:
+		var est := float(GameState.marte_progreso.get("estabilizacion_avionica", 0.0))
+		var onda := sin(_pulse_time * 1.45) * 0.65 + cos(_pulse_time * 2.7) * 0.35
+		turb_factor = onda * densidad * (1.0 - est) * 1.35
+		rb.apply_central_force(Vector3(turb_factor * rb.mass, 0.0, 0.0))
+	GameState.marte_progreso["turbulencia_actual"] = turb_factor
+
+	# Arrastre aerodinámico (drástico cuando el paracaídas está desplegado)
+	var para_abierto := bool(GameState.marte_progreso.get("paracaidas_desplegado", false))
+	if para_abierto and densidad > 0.05:
+		var frenado := float(GameState.marte_progreso.get("frenado_aero_total", 18.0))
+		var coeff_v: float = (frenado / 18.0) * 1.55 * clampf(densidad, 0.3, 1.0)
+		var drag_force := Vector3(-vel.x * coeff_v * 0.9 * rb.mass, -vel.y * coeff_v * rb.mass, 0.0)
+		rb.apply_central_force(drag_force)
+
+		# Auto-adrizamiento suave pendular bajo la canopia
+		var torque_pendulo := (-rb.rotation.z * 4.8 - rb.angular_velocity.z * 2.0) * rb.mass
+		rb.apply_torque(Vector3(0.0, 0.0, torque_pendulo))
+	elif densidad > 0.1:
+		# Arrastre atmosférico ligero del casco sin paracaídas
+		rb.apply_central_force(Vector3(-vel.x * 0.14 * densidad * rb.mass, -vel.y * 0.09 * densidad * rb.mass, 0.0))
+
+
+func _actualizar_calor_atmosferico(rapidez: float, densidad: float, delta: float) -> void:
+	var temp := float(GameState.telemetria.get("temperatura", 20.0))
+	var tiene_escudo := bool(GameState.marte_progreso.get("tiene_escudo", false))
+	var factor_escudo := 0.25 if tiene_escudo else 1.0
+
+	if rapidez > 4.2 and densidad > 0.1:
+		var exceso := rapidez - 4.2
+		var tasa_calor := densidad * (exceso * exceso) * 14.0 * factor_escudo
+		temp += tasa_calor * delta
+	else:
+		temp = maxf(18.0, temp - 35.0 * delta)
+
+	GameState.telemetria["temperatura"] = temp
+	if temp > float(GameState.marte_progreso.get("temp_pico", 20.0)):
+		GameState.marte_progreso["temp_pico"] = temp
+
+	if temp >= 720.0 and not _aviso_calor_enviado:
+		_aviso_calor_enviado = true
+		GameState.emitir_alerta("¡Fricción atmosférica elevada (%.0f°C)! Frena o despliega el paracaídas." % temp, "warning")
+
+	if temp >= TEMP_CRITICA_MARTE:
+		_tiempo_sobre_critica += delta
+		if _tiempo_sobre_critica >= 0.85 and not mision_terminada:
+			mision_terminada = true
+			GameState.registrar_decision(
+				"Fallo térmico en entrada marciana (%.0f°C > 1000°C): faltó Escudo Térmico o frenado a tiempo." % temp
+			)
+			GameState.emitir_alerta("¡FALLO CRÍTICO! Casco fundido en entrada atmosférica.", "danger")
+			GameState.finalizar_mision(false, {
+				"motivo": "Sobrecalentamiento por fricción atmosférica (%.0f°C)." % temp,
+				"temp_pico": GameState.marte_progreso.get("temp_pico", temp),
+				"paracaidas_desplegado": GameState.marte_progreso.get("paracaidas_desplegado", false),
+				"latencia_seg": GameState.marte_progreso.get("latencia_seg", 1.5)
+			})
+	else:
+		_tiempo_sobre_critica = maxf(0.0, _tiempo_sobre_critica - delta)
+
+
+func _actualizar_color_pad(rapidez: float, limite: float) -> void:
+	var col := Color(0.2, 0.95, 0.72)
+	if rapidez > limite:
+		col = Color(1.0, 0.32, 0.24)
+	elif rapidez > limite * 0.75:
+		col = Color(1.0, 0.76, 0.22)
+
+	var energy := 1.2 + 0.5 * sin(_pulse_time * 4.0)
+	for b_mat in beacon_mats:
+		b_mat.albedo_color = col
+		b_mat.emission = col
+		b_mat.emission_energy_multiplier = energy
+
+
+func _actualizar_telemetria(altitud: float, delta: float) -> void:
+	var objetivo := get_landing_zone_position()
+	var delta_vec := Vector2(objetivo.x - jugador.global_position.x, objetivo.y - jugador.global_position.y)
+	GameState.telemetria["altitud"] = altitud
+	GameState.luna_progreso["distancia_zona"] = delta_vec.length()
+	if delta_vec.length() > 0.01:
+		GameState.luna_progreso["zona_direccion"] = delta_vec.normalized()
+
+	_telemetria_sync_timer += delta
+	if _telemetria_sync_timer >= 0.1:
+		_telemetria_sync_timer = 0.0
+		GameState.stats_actualizados.emit()
+
+
+func get_landing_zone_position() -> Vector3:
+	return Vector3.ZERO
+
+
+func get_altitud() -> float:
+	if jugador == null:
+		return 0.0
+	return maxf(0.0, jugador.global_position.y + _altura_piezas_bajas)
+
+
+func _obtener_velocidad_vector2() -> Vector2:
+	if jugador is RigidBody3D:
+		var v := (jugador as RigidBody3D).linear_velocity
+		return Vector2(v.x, v.y)
+	return Vector2.ZERO
+
+
+func _obtener_limite_aterrizaje() -> float:
+	var tiene_patas: bool = bool(GameState.luna_progreso.get("patas_equipadas", false))
+	var patas_ok: bool = bool(GameState.luna_progreso.get("patas_intactas", false))
+	return VELOCIDAD_MAX_CON_PATAS if (tiene_patas and patas_ok) else VELOCIDAD_MAX_SIN_PATAS
+
+
+func attempt_landing_check(override_speed: float = -1.0) -> Dictionary:
+	if mision_terminada or jugador == null:
+		return {"attempted": false, "success": false}
+
+	var limite := _obtener_limite_aterrizaje()
+	var speed := override_speed if override_speed >= 0.0 else _obtener_velocidad_vector2().length()
+	var tilt := absf(wrapf(jugador.rotation.z, -PI, PI))
+
+	if speed > limite:
+		_procesar_impacto_duro(speed, limite)
+		return {"attempted": true, "success": false, "speed": speed, "limite": limite}
+
+	if tilt > INCLINACION_MAX_RAD:
+		_procesar_volcadura(tilt)
+		return {"attempted": true, "success": false, "speed": speed, "limite": limite}
+
+	_completar_aterrizaje_marte(speed)
+	return {"attempted": true, "success": true, "speed": speed, "limite": limite}
+
+
+func _procesar_impacto_duro(vel_impacto: float, limite: float) -> void:
+	GameState.luna_progreso["velocidad_impacto_final"] = vel_impacto
+	var sistema_danos := jugador.get_node_or_null("SistemaDanos")
+	if sistema_danos != null and sistema_danos.has_method("evaluar_impacto"):
+		var res: Dictionary = sistema_danos.evaluar_impacto(vel_impacto, "Impacto en Marte")
+		if not bool(res.get("destruida", false)) and jugador is RigidBody3D:
+			var rb := jugador as RigidBody3D
+			rb.linear_velocity = Vector3(rb.linear_velocity.x * 0.4, 1.35, 0.0)
+	else:
+		GameState.registrar_decision("Impacto en Marte a %.2f m/s superó %.2f m/s." % [vel_impacto, limite])
+		GameState.finalizar_mision(false, {"motivo": "Aterrizaje demasiado brusco en Marte (%.2f m/s)." % vel_impacto})
+
+
+func _procesar_volcadura(tilt_rad: float) -> void:
+	if mision_terminada:
+		return
+	mision_terminada = true
+	var grados := rad_to_deg(tilt_rad)
+	GameState.registrar_decision("La nave volcó al tocar Marte (inclinación %.0f°): mantén estabilidad con paracaídas o Q/E." % grados)
+	GameState.emitir_alerta("¡Nave volcada en superficie marciana (%.0f°)!" % grados, "danger")
+	GameState.finalizar_mision(false, {
+		"motivo": "Nave volcada al aterrizar en Marte con %.0f° de inclinación." % grados,
+		"velocidad_aterrizaje": _obtener_velocidad_vector2().length()
+	})
+
+
+func _completar_aterrizaje_marte(vel_impacto: float) -> void:
+	if mision_terminada:
+		return
+	mision_terminada = true
+	GameState.luna_progreso["aterrizado"] = true
+	GameState.luna_progreso["velocidad_impacto_final"] = vel_impacto
+	GameState.marte_progreso["aterrizado"] = true
+	if paracaidas_visual != null:
+		paracaidas_visual.visible = false
+
+	var en_plataforma := absf(jugador.global_position.x) <= RADIO_ZONA_SEGURA
+	var patas_ok := bool(GameState.luna_progreso.get("patas_intactas", false))
+	var para_ok := bool(GameState.marte_progreso.get("paracaidas_desplegado", false))
+	var comp_ok := bool(GameState.marte_progreso.get("tiene_computadora", false))
+
+	var ciencia_base := 120
+	var bonus_pad := 40 if en_plataforma else 0
+	var bonus_para := 30 if para_ok else 0
+	var bonus_patas := 20 if patas_ok else 0
+	var bonus_comp := 20 if comp_ok else 0
+	var total_ciencia := ciencia_base + bonus_pad + bonus_para + bonus_patas + bonus_comp
+	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + total_ciencia
+
+	var zona_txt := "en Cráter Jezero" if en_plataforma else "fuera de la plataforma (suelo marciano)"
+	GameState.registrar_decision(
+		"Descenso en Marte exitoso %s a %.2f m/s (+%d Ciencia)." % [zona_txt, vel_impacto, total_ciencia]
+	)
+	GameState.emitir_alerta("¡Aterrizaje en Marte completado! Datos atmosféricos transmitidos.", "info")
+	GameState.finalizar_mision(true, {
+		"motivo": "Aterrizaje controlado en Marte (%s) a %.2f m/s." % [zona_txt, vel_impacto],
+		"en_plataforma": en_plataforma,
+		"patas_intactas": patas_ok,
+		"paracaidas_desplegado": para_ok,
+		"latencia_seg": GameState.marte_progreso.get("latencia_seg", 1.5),
+		"velocidad_aterrizaje": vel_impacto
+	})
+
+
+func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+	mision_terminada = true
+	if not is_inside_tree():
+		return
+	var timer := get_tree().create_timer(1.8)
+	await timer.timeout
+	if not is_inside_tree():
+		return
+	if ResourceLoader.exists(GameState.SCENE_REPORTE):
+		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)

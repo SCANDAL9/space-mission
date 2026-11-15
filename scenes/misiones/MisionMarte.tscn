@@ -1,0 +1,61 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/misiones/MisionMarte.gd" id="1_marte"]
+
+[sub_resource type="Environment" id="Environment_marte"]
+background_mode = 1
+background_color = Color(0.11, 0.042, 0.024, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.2, 0.14, 1)
+ambient_light_energy = 0.65
+glow_enabled = true
+glow_intensity = 0.6
+glow_bloom = 0.22
+
+[sub_resource type="SphereMesh" id="SphereMesh_fobos"]
+radius = 2.6
+height = 5.2
+radial_segments = 24
+rings = 14
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fobos"]
+albedo_color = Color(0.56, 0.44, 0.38, 1)
+roughness = 0.92
+emission_enabled = true
+emission = Color(0.22, 0.1, 0.06, 1)
+emission_energy_multiplier = 0.25
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_suelo_marte"]
+size = Vector3(90, 2, 6)
+
+[node name="MisionMarte" type="Node3D"]
+script = ExtResource("1_marte")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_marte")
+
+[node name="SolMarciano" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 18, 26, 16)
+light_color = Color(1, 0.88, 0.74, 1)
+light_energy = 1.9
+shadow_enabled = true
+
+[node name="LuzAtmosfera" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.939693, 0.17101, -0.296198, 0, 0.866025, 0.5, 0.34202, -0.469846, 0.813798, -12, 8, 10)
+light_color = Color(0.9, 0.42, 0.22, 1)
+light_energy = 0.48
+
+[node name="FobosCielo" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 22, -32)
+mesh = SubResource("SphereMesh_fobos")
+surface_material_override/0 = SubResource("StandardMaterial3D_fobos")
+
+[node name="SuperficieMarte" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+
+[node name="ColisionSuelo" type="CollisionShape3D" parent="SuperficieMarte"]
+shape = SubResource("BoxShape3D_suelo_marte")
+
+[node name="FallbackCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.984808, 0.173648, 0, -0.173648, 0.984808, 0, 9.5, 22)
+fov = 54.0
