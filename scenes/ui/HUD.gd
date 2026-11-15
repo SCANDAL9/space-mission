@@ -4,6 +4,7 @@ extends CanvasLayer
 ## and listening to GameState.alerta_mision and GameState.stats_actualizados.
 
 const FASES_NOMBRES := ["Energía", "Habitación", "Laboratorio", "Completada"]
+const FASES_NOMBRES_EN := ["Power", "Habitation", "Laboratory", "Completed"]
 const FLECHAS_DIR := ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
 
 @onready var _lbl_velocidad: Label = %LblVelocidad
@@ -17,6 +18,8 @@ const FLECHAS_DIR := ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"]
 @onready var _lbl_temp_senal: Label = %LblTempSenal
 @onready var _lbl_ciencia_casco: Label = %LblCienciaCasco
 @onready var _lbl_modo_fino: Label = %LblModoFino
+@onready var _btn_modo_piloto: Button = %BtnModoPiloto
+@onready var _btn_idioma: Button = %BtnIdioma
 @onready var _btn_abortar: Button = %BtnAbortar
 @onready var _panel_alerta: PanelContainer = %PanelAlerta
 @onready var _lbl_alerta: Label = %LblAlerta
@@ -30,12 +33,18 @@ func _ready() -> void:
 		GameState.stats_actualizados.connect(_refrescar_telemetria)
 	if not GameState.alerta_mision.is_connected(_on_alerta_mision):
 		GameState.alerta_mision.connect(_on_alerta_mision)
+	if not GameState.idioma_cambiado.is_connected(_on_idioma_cambiado):
+		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
+	if not GameState.modo_piloto_cambiado.is_connected(_on_modo_piloto_cambiado):
+		GameState.modo_piloto_cambiado.connect(_on_modo_piloto_cambiado)
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
+	_btn_modo_piloto.pressed.connect(_on_modo_piloto_pressed)
+	_btn_idioma.pressed.connect(_on_idioma_pressed)
 	_btn_abortar.pressed.connect(_on_abortar_pressed)
 	_panel_alerta.visible = false
-	_actualizar_hints_controles()
+	_actualizar_controles_idioma()
 	_refrescar_telemetria()
 
 
@@ -60,9 +69,9 @@ func _refrescar_telemetria() -> void:
 	var rapidez: float = vel_vec.length()
 
 	if apagon:
-		_lbl_velocidad.text = "VEL: --- (SIN SEÑAL)"
+		_lbl_velocidad.text = GameState.tr_es_en("VEL: --- (SIN SEÑAL)", "VEL: --- (NO SIGNAL)")
 		_lbl_velocidad.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
-		_lbl_distancia.text = "ZONA: -- (A CIEGAS)"
+		_lbl_distancia.text = GameState.tr_es_en("ZONA: -- (A CIEGAS)", "ZONE: -- (BLIND)")
 		_lbl_distancia.add_theme_color_override("font_color", Color(1.0, 0.52, 0.36))
 	elif es_luna or es_oscuro or es_marte:
 		var patas_ok := bool(luna.get("patas_intactas", false)) and bool(luna.get("patas_equipadas", false))
@@ -78,16 +87,16 @@ func _refrescar_telemetria() -> void:
 		var dist_zona: float = float(luna.get("distancia_zona", 0.0))
 		var dir_zona: Vector2 = luna.get("zona_direccion", Vector2.DOWN)
 		var flecha_zona := _flecha_para_vector(dir_zona)
-		_lbl_distancia.text = "ZONA %s %.2f m" % [flecha_zona, dist_zona]
+		_lbl_distancia.text = GameState.tr_es_en("ZONA %s %.2f m" % [flecha_zona, dist_zona], "ZONE %s %.2f m" % [flecha_zona, dist_zona])
 		_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist_zona < 3.6 else Color(0.86, 0.94, 1.0))
 	elif es_sol:
 		var dist_sol: float = float(sol.get("distancia_sol", 30.0))
-		_lbl_velocidad.text = "VEL: %.2f m/s | SOL %.1fm" % [rapidez, dist_sol]
+		_lbl_velocidad.text = GameState.tr_es_en("VEL: %.2f m/s | SOL %.1fm" % [rapidez, dist_sol], "VEL: %.2f m/s | SUN %.1fm" % [rapidez, dist_sol])
 		_lbl_velocidad.add_theme_color_override("font_color", Color(0.35, 0.95, 0.72) if dist_sol <= 20.5 else Color(0.92, 0.96, 1.0))
 
 		var scan_prog: float = float(sol.get("escaneo_progreso", 0.0))
 		var scan_act := bool(sol.get("escaneo_activo", false))
-		var estado_scan := "100% OK" if scan_prog >= 100.0 else ("%.0f%% [ESCANEANDO]" % scan_prog if scan_act else "%.0f%% [GIRA LADO]" % scan_prog)
+		var estado_scan := "100% OK" if scan_prog >= 100.0 else (GameState.tr_es_en("%.0f%% [ESCANEANDO]" % scan_prog, "%.0f%% [SCANNING]" % scan_prog) if scan_act else GameState.tr_es_en("%.0f%% [GIRA LADO]" % scan_prog, "%.0f%% [TURN SIDE]" % scan_prog))
 		_lbl_distancia.text = "CORONA: %s" % estado_scan
 		_lbl_distancia.add_theme_color_override("font_color", Color(0.32, 0.95, 0.72) if (scan_act or scan_prog >= 100.0) else Color(1.0, 0.82, 0.32))
 	elif GameState.mision_actual == "iss":
@@ -102,12 +111,12 @@ func _refrescar_telemetria() -> void:
 		var dist: float = float(iss.get("distancia_puerto", 0.0))
 		var dir: Vector2 = iss.get("puerto_direccion", Vector2.RIGHT)
 		var flecha := _flecha_para_vector(dir)
-		_lbl_distancia.text = "PUERTO %s %.2f m" % [flecha, dist]
+		_lbl_distancia.text = GameState.tr_es_en("PUERTO %s %.2f m" % [flecha, dist], "PORT %s %.2f m" % [flecha, dist])
 		_lbl_distancia.add_theme_color_override("font_color", Color(0.35, 0.95, 0.82) if dist < 2.2 else Color(0.86, 0.94, 1.0))
 	else:
 		_lbl_velocidad.text = "VEL: %.2f m/s" % rapidez
 		_lbl_velocidad.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
-		_lbl_distancia.text = "OBJETIVO: EN RUTA"
+		_lbl_distancia.text = GameState.tr_es_en("OBJETIVO: EN RUTA", "TARGET: EN ROUTE")
 		_lbl_distancia.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
 
 	var comb: float = float(tel.get("combustible", 0.0))
@@ -115,54 +124,54 @@ func _refrescar_telemetria() -> void:
 	var eng: float = float(tel.get("energia", 0.0))
 	var eng_max: float = maxf(1.0, float(tel.get("energia_max", 100.0)))
 	if apagon:
-		_lbl_combustible.text = "COMB: --- / ---"
+		_lbl_combustible.text = GameState.tr_es_en("COMB: --- / ---", "FUEL: --- / ---")
 		_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
 		_bar_comb.max_value = comb_max
 		_bar_comb.value = 0.0
 		_bar_comb.modulate = Color(0.5, 0.2, 0.2)
 
-		_lbl_energia.text = "ENERGÍA: --- / ---"
+		_lbl_energia.text = GameState.tr_es_en("ENERGÍA: --- / ---", "POWER: --- / ---")
 		_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.45, 0.38))
 		_bar_energia.max_value = eng_max
 		_bar_energia.value = 0.0
 		_bar_energia.modulate = Color(0.5, 0.2, 0.2)
 	else:
-		_lbl_combustible.text = "COMB: %.0f / %.0f" % [comb, comb_max]
+		_lbl_combustible.text = GameState.tr_es_en("COMB: %.0f / %.0f" % [comb, comb_max], "FUEL: %.0f / %.0f" % [comb, comb_max])
 		_lbl_combustible.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if comb <= 10.0 else Color(0.92, 0.96, 1.0))
 		_bar_comb.max_value = comb_max
 		_bar_comb.value = clampf(comb, 0.0, comb_max)
 		_bar_comb.modulate = Color(1.0, 0.4, 0.35) if comb <= 15.0 else Color(0.95, 0.68, 0.25)
 
-		_lbl_energia.text = "ENERGÍA: %.0f / %.0f" % [eng, eng_max]
+		_lbl_energia.text = GameState.tr_es_en("ENERGÍA: %.0f / %.0f" % [eng, eng_max], "POWER: %.0f / %.0f" % [eng, eng_max])
 		_lbl_energia.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.92, 0.96, 1.0))
 		_bar_energia.max_value = eng_max
 		_bar_energia.value = clampf(eng, 0.0, eng_max)
 		_bar_energia.modulate = Color(1.0, 0.4, 0.35) if eng <= 15.0 else Color(0.32, 0.88, 1.0)
 
 	if apagon:
-		_lbl_fase_iss.text = "ALTITUD: --- | EN SOMBRA"
-		_lbl_estacion_com.text = "REPETIDOR: SIN ENLACE"
+		_lbl_fase_iss.text = GameState.tr_es_en("ALTITUD: --- | EN SOMBRA", "ALTITUDE: --- | IN SHADOW")
+		_lbl_estacion_com.text = GameState.tr_es_en("REPETIDOR: SIN ENLACE", "RELAY: NO LINK")
 	elif es_oscuro:
 		var altitud: float = float(tel.get("altitud", 0.0))
-		var zona_luz := "SOMBRA" if bool(oscuro.get("en_sombra", false)) else "SOLAR"
-		_lbl_fase_iss.text = "ALTITUD: %.1f m | %s" % [altitud, zona_luz]
+		var zona_luz := GameState.tr_es_en("SOMBRA", "SHADOW") if bool(oscuro.get("en_sombra", false)) else GameState.tr_es_en("SOLAR", "SUNLIT")
+		_lbl_fase_iss.text = GameState.tr_es_en("ALTITUD: %.1f m | %s" % [altitud, zona_luz], "ALTITUDE: %.1f m | %s" % [altitud, zona_luz])
 		var rep_eq := bool(oscuro.get("repetidor_equipado", false))
 		var rep_desp := bool(oscuro.get("repetidor_desplegado", false))
 		var rep_los := bool(oscuro.get("repetidor_en_linea_vista", false))
 		if rep_los:
-			_lbl_estacion_com.text = "REP: EN ÓRBITA (OK)"
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: EN ÓRBITA (OK)", "RELAY: IN ORBIT (OK)")
 		elif rep_desp:
-			_lbl_estacion_com.text = "REP: TARDÍO (SIN LoS)"
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: TARDÍO (SIN LoS)", "RELAY: LATE (NO LoS)")
 		elif rep_eq:
-			_lbl_estacion_com.text = "REP: PULSA [R] ÓRBITA"
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: PULSA [R] ÓRBITA", "RELAY: PRESS [R] ORBIT")
 		else:
-			_lbl_estacion_com.text = "REP: NO EQUIPADO"
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: NO EQUIPADO", "RELAY: NOT EQUIPPED")
 	elif es_sol:
 		var esc_ok := bool(sol.get("escudo_alineado", true))
-		_lbl_fase_iss.text = "ESCUDO: ALINEADO" if esc_ok else "ESCUDO: ¡EXPUESTO!"
+		_lbl_fase_iss.text = GameState.tr_es_en("ESCUDO: ALINEADO", "SHIELD: ALIGNED") if esc_ok else GameState.tr_es_en("ESCUDO: ¡EXPUESTO!", "SHIELD: EXPOSED!")
 		_lbl_fase_iss.add_theme_color_override("font_color", Color(0.35, 0.95, 0.72) if esc_ok else Color(1.0, 0.4, 0.32))
 		var flujo: float = float(sol.get("flujo_neto", 0.0))
-		_lbl_estacion_com.text = "FLUJO: %+.0f°C/s" % flujo
+		_lbl_estacion_com.text = GameState.tr_es_en("FLUJO: %+.0f°C/s" % flujo, "FLUX: %+.0f°C/s" % flujo)
 		_lbl_estacion_com.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32) if flujo > 40.0 else (Color(1.0, 0.78, 0.25) if flujo > 0.0 else Color(0.45, 0.92, 1.0)))
 	elif es_marte:
 		var altitud: float = float(tel.get("altitud", 0.0))
@@ -175,21 +184,25 @@ func _refrescar_telemetria() -> void:
 		var para_pend := bool(marte.get("despliegue_pendiente", false))
 		var lag: float = float(marte.get("latencia_seg", 1.5))
 		var en_cola: int = int(marte.get("comandos_en_cola", 0))
-		var para_txt := "PARA: ABIERTO" if para_on else ("PARA: ABRIENDO..." if para_pend else ("PARA: [P/○]" if para_eq else "SIN PARA"))
-		var lag_txt := "LAG %.1fs [COLA]" % lag if en_cola > 0 else "LAG %.1fs" % lag
+		var para_txt := GameState.tr_es_en("PARA: ABIERTO", "CHUTE: OPEN") if para_on else (GameState.tr_es_en("PARA: ABRIENDO...", "CHUTE: OPENING...") if para_pend else (GameState.tr_es_en("PARA: [P/○]", "CHUTE: [P/○]") if para_eq else GameState.tr_es_en("SIN PARA", "NO CHUTE")))
+		var lag_txt := GameState.tr_es_en("LAG %.1fs [COLA]" % lag, "LAG %.1fs [QUEUE]" % lag) if en_cola > 0 else "LAG %.1fs" % lag
 		_lbl_estacion_com.text = "%s | %s" % [para_txt, lag_txt]
 		_lbl_estacion_com.add_theme_color_override("font_color", Color(1.0, 0.75, 0.28) if en_cola > 0 else (Color(0.35, 0.95, 0.72) if para_on else Color(0.9, 0.94, 1.0)))
 	elif es_luna:
 		var altitud: float = float(tel.get("altitud", 0.0))
-		_lbl_fase_iss.text = "ALTITUD: %.1f m | GRAV 1.62" % altitud
+		_lbl_fase_iss.text = GameState.tr_es_en("ALTITUD: %.1f m | GRAV 1.62" % altitud, "ALTITUDE: %.1f m | GRAV 1.62" % altitud)
 		var patas_eq := bool(luna.get("patas_equipadas", false))
 		var patas_int := bool(luna.get("patas_intactas", false))
-		var estado_patas := "OK" if (patas_eq and patas_int) else ("ROTAS" if patas_eq else "SIN PATAS")
-		_lbl_estacion_com.text = "PATAS: %s" % estado_patas
+		var estado_patas := "OK" if (patas_eq and patas_int) else (GameState.tr_es_en("ROTAS", "BROKEN") if patas_eq else GameState.tr_es_en("SIN PATAS", "NO LEGS"))
+		_lbl_estacion_com.text = GameState.tr_es_en("PATAS: %s" % estado_patas, "LEGS: %s" % estado_patas)
 	else:
-		var fase_idx: int = clampi(int(iss.get("fase_actual", 0)), 0, FASES_NOMBRES.size() - 1)
+		var fases_lista := FASES_NOMBRES_EN if GameState.idioma == "en" else FASES_NOMBRES
+		var fase_idx: int = clampi(int(iss.get("fase_actual", 0)), 0, fases_lista.size() - 1)
 		var fase_mostrar := mini(fase_idx + 1, 3)
-		_lbl_fase_iss.text = "FASE ISS: %d/3 (%s)" % [fase_mostrar, FASES_NOMBRES[fase_idx]]
+		_lbl_fase_iss.text = GameState.tr_es_en(
+			"FASE ISS: %d/3 (%s)" % [fase_mostrar, fases_lista[fase_idx]],
+			"ISS PHASE: %d/3 (%s)" % [fase_mostrar, fases_lista[fase_idx]]
+		)
 
 		var est_com: Vector2 = iss.get("estacion_centro_masa", Vector2.ZERO)
 		var est_masa: float = float(iss.get("estacion_masa", 1200.0))
@@ -198,10 +211,10 @@ func _refrescar_telemetria() -> void:
 	var temp: float = float(tel.get("temperatura", 20.0))
 	var senal: float = float(tel.get("senal_tierra", 100.0))
 	if apagon:
-		_lbl_temp_senal.text = "TEMP: --- | SEÑAL: 0%"
+		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: --- | SEÑAL: 0%", "TEMP: --- | SIGNAL: 0%")
 		_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
 	else:
-		_lbl_temp_senal.text = "TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal]
+		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal], "TEMP: %.0f°C | SIGNAL: %.0f%%" % [temp, senal])
 		if (es_sol or es_marte) and temp >= 750.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
 		elif (es_sol or es_marte) and temp >= 450.0:
@@ -211,13 +224,13 @@ func _refrescar_telemetria() -> void:
 
 	var integridad := _obtener_integridad_jugador()
 	var ciencia: int = int(tel.get("ciencia_obtenida", 0))
-	_lbl_ciencia_casco.text = "CIENCIA: %d | CASCO: %.0f%%" % [ciencia, integridad]
+	_lbl_ciencia_casco.text = GameState.tr_es_en("CIENCIA: %d | CASCO: %.0f%%" % [ciencia, integridad], "SCIENCE: %d | HULL: %.0f%%" % [ciencia, integridad])
 	_lbl_ciencia_casco.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if integridad < 50.0 else Color(0.9, 0.96, 1.0))
 
 	var modo_fino: bool = bool(iss.get("modo_fino_activo", false))
 	var hay_mando := not Input.get_connected_joypads().is_empty()
 	var etiqueta_fino := "Shift / □" if hay_mando else "Shift"
-	_lbl_modo_fino.text = "RCS FINO [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"]
+	_lbl_modo_fino.text = GameState.tr_es_en("RCS FINO [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"], "FINE RCS [%s]: %s" % [etiqueta_fino, "ON" if modo_fino else "OFF"])
 	_lbl_modo_fino.add_theme_color_override("font_color", Color(0.32, 0.95, 0.72) if modo_fino else Color(0.76, 0.82, 0.9))
 
 
@@ -226,18 +239,63 @@ func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 	_refrescar_telemetria()
 
 
+func _on_idioma_pressed() -> void:
+	GameState.alternar_idioma()
+
+
+func _on_modo_piloto_pressed() -> void:
+	GameState.alternar_modo_piloto()
+
+
+func _on_idioma_cambiado(_nuevo_idioma: String) -> void:
+	_actualizar_controles_idioma()
+	_refrescar_telemetria()
+
+
+func _on_modo_piloto_cambiado(_nuevo_modo: String) -> void:
+	_actualizar_controles_idioma()
+
+
+func _actualizar_controles_idioma() -> void:
+	if _btn_idioma != null:
+		_btn_idioma.text = GameState.tr_es_en("ES → EN", "EN → ES")
+	if _btn_modo_piloto != null:
+		var auto := GameState.es_modo_automatico()
+		if auto:
+			_btn_modo_piloto.text = GameState.tr_es_en("Piloto: Auto [F]", "Pilot: Auto [F]")
+			_btn_modo_piloto.modulate = Color(0.45, 0.96, 0.72)
+		else:
+			_btn_modo_piloto.text = GameState.tr_es_en("Piloto: Manual [F]", "Pilot: Manual [F]")
+			_btn_modo_piloto.modulate = Color(0.88, 0.94, 1.0)
+	if _btn_abortar != null:
+		_btn_abortar.text = GameState.tr_es_en("Abortar al Hangar", "Abort to Hangar")
+	_actualizar_hints_controles()
+
+
 func _actualizar_hints_controles() -> void:
 	if _lbl_controles_hint == null:
 		return
 	var extra_act := ""
 	if GameState.mision_actual == "lado_oscuro":
-		extra_act = "  |  R: Soltar Repetidor"
+		extra_act = GameState.tr_es_en("  |  R: Soltar Repetidor", "  |  R: Deploy Relay")
 	elif GameState.mision_actual == "marte":
-		extra_act = "  |  %s: Desplegar Paracaídas" % ("○" if not Input.get_connected_joypads().is_empty() else "P")
-	if Input.get_connected_joypads().is_empty():
-		_lbl_controles_hint.text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  C: Cámara%s" % extra_act
+		var tecla_p := "○" if not Input.get_connected_joypads().is_empty() else "P"
+		extra_act = GameState.tr_es_en("  |  %s: Desplegar Paracaídas" % tecla_p, "  |  %s: Deploy Parachute" % tecla_p)
+	if GameState.es_modo_automatico():
+		_lbl_controles_hint.text = GameState.tr_es_en(
+			"AUTOPILOTO ACTIVO [F]: Control automático en curso  |  C: Cámara",
+			"AUTOPILOT ACTIVE [F]: Automated control engaged  |  C: Camera"
+		)
+	elif Input.get_connected_joypads().is_empty():
+		_lbl_controles_hint.text = GameState.tr_es_en(
+			"WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  F: Autopiloto  |  C: Cámara%s" % extra_act,
+			"WASD: Thrust/RCS  |  Q/E: Rotate  |  Shift: Fine RCS  |  Space: Brake  |  F: Autopilot  |  C: Camera%s" % extra_act
+		)
 	else:
-		_lbl_controles_hint.text = "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  Triángulo: Cámara%s" % extra_act
+		_lbl_controles_hint.text = GameState.tr_es_en(
+			"Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  F: Autopiloto  |  Triángulo: Cámara%s" % extra_act,
+			"Left Stick / R2-L2: Thrust/RCS  |  Right Stick / L1-R1: Rotate  |  Square: Fine RCS  |  Cross: Brake  |  F: Autopilot  |  Triangle: Camera%s" % extra_act
+		)
 
 
 func _flecha_para_vector(v: Vector2) -> String:

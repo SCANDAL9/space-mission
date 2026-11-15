@@ -67,6 +67,7 @@ theme_override_font_sizes/font_size = 15
 text = "Métricas"
 
 [node name="LblDiagnosticoTitulo" type="Label" parent="Margen/RootVBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.78, 0.96, 1)
 theme_override_font_sizes/font_size = 16
@@ -106,3 +107,9 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 42)
 layout_mode = 2
 text = "Selector de Misiones"
+
+[node name="BtnIdioma" type="Button" parent="Margen/RootVBox/BotonesHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 42)
+layout_mode = 2
+text = "ES → EN"
