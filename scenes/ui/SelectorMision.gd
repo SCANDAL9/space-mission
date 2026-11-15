@@ -276,7 +276,7 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	var btn := Button.new()
 	btn.text = GameState.tr_ui("sel_launch_hangar") if habilitada else GameState.tr_es_en("En desarrollo", "In development")
 	btn.disabled = not habilitada
-	btn.custom_minimum_size = Vector2(204 if habilitada else 130, 34 if habilitada else 28)
+	btn.custom_minimum_size = Vector2(168 if habilitada else 120, 34 if habilitada else 28)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if habilitada:
 		OrbitalThemeScript.apply_button_variant(btn, "primary")

@@ -199,7 +199,9 @@ func open_pause_menu(allow_abort: bool = true) -> void:
 	if packed == null:
 		return
 	var inst := packed.instantiate()
-	var host := get_tree().current_scene
+	var host: Node = get_tree().current_scene
+	if host == null:
+		host = get_tree().root
 	if host == null:
 		return
 	var canvas := CanvasLayer.new()
