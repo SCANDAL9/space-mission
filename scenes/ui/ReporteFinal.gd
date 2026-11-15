@@ -258,7 +258,7 @@ func _renderizar_decisiones(resumen: Dictionary, tel: Dictionary) -> void:
 	if not structured.is_empty():
 		for item in structured:
 			if item is Dictionary:
-				var msg: String = str(item.get("mensaje", ""))
+				var msg: String = str(item.get("texto", item.get("mensaje", "")))
 				var sev: String = str(item.get("severidad", _clasificar_severidad_texto(msg)))
 				var fase: String = str(item.get("fase", "vuelo"))
 				var t_ev: float = float(item.get("tiempo", 0.0))

@@ -126,8 +126,9 @@ func _esculpir_fobos_visual() -> void:
 
 
 func _crear_campo_polvo_y_estrellas() -> void:
-	# Alta atmósfera y estrellas tenues sobre el cielo marciano (con fog real en WorldEnvironment)
+	# Alta atmósfera y estrellas tenues sobre el cielo marciano (con neblina exponencial y degradado de horizonte)
 	VisualFX.create_spherical_starfield(self, 440, 155.0, 20210218, false)
+	VisualFX.create_mars_horizon_haze(self)
 
 
 func _construir_terreno_y_pad() -> void:
@@ -174,6 +175,8 @@ func _instanciar_jugador() -> void:
 		rb.axis_lock_angular_y = true
 
 	add_child(jugador)
+	if jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(0.0, -0.4, 20.0), Vector3(0.0, -1.8, 0.0), 50.0)
 
 
 func _crear_visual_paracaidas() -> void:
@@ -181,7 +184,7 @@ func _crear_visual_paracaidas() -> void:
 		return
 	var anchor := Vector3(0.0, 1.2, 0.0)
 	for item in GameState.piezas_instaladas:
-		if item is Dictionary and str(item.get("id_pieza", "")) == "paracaidas":
+		if item is Dictionary and str(item.get("id_pieza", "")) in ["paracaidas", "paracaidas_supersonico"]:
 			var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
 			anchor = Vector3(float(gp.x) * 0.9, float(gp.y) * 0.9 + 0.38, 0.0)
 			break

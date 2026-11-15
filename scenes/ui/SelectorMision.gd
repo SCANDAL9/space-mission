@@ -149,13 +149,14 @@ func _construir_tarjetas() -> void:
 		_proximas_grid.remove_child(child)
 		child.queue_free()
 
-	for id_mision in ORDEN_MISIONES:
+	for i in range(ORDEN_MISIONES.size()):
+		var id_mision: String = ORDEN_MISIONES[i]
 		if not GameState.MISIONES_CONFIG.has(id_mision):
 			continue
 		var cfg: Dictionary = GameState.MISIONES_CONFIG[id_mision]
 		var habilitada: bool = bool(cfg.get("habilitada", false))
-		var tarjeta := _crear_tarjeta(id_mision, cfg, habilitada)
-		if habilitada:
+		var tarjeta := _crear_tarjeta(id_mision, cfg, habilitada, i == 0)
+		if i == 0:
 			_destacada_box.add_child(tarjeta)
 		else:
 			_proximas_grid.add_child(tarjeta)
@@ -172,7 +173,7 @@ func _construir_tarjetas() -> void:
 		b.focus_neighbor_bottom = _action_buttons[(i + 1) % _action_buttons.size()].get_path()
 
 
-func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> PanelContainer:
+func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool, es_destacada: bool = false) -> PanelContainer:
 	var accent: Color = MISSION_ACCENTS.get(id_mision, OrbitalThemeScript.PALETTE["accent"])
 	var card := PanelContainer.new()
 	card.name = "Card_%s" % id_mision
@@ -187,22 +188,23 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	card.add_theme_stylebox_override("panel", style_norm)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 14 if es_destacada else 10)
+	margin.add_theme_constant_override("margin_right", 14 if es_destacada else 10)
+	margin.add_theme_constant_override("margin_top", 8 if es_destacada else 6)
+	margin.add_theme_constant_override("margin_bottom", 8 if es_destacada else 6)
 	card.add_child(margin)
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 12 if es_destacada else 8)
 	margin.add_child(row)
 
+	var emblem_sz: int = 40 if es_destacada else 34
 	var emblem_panel := PanelContainer.new()
-	emblem_panel.custom_minimum_size = Vector2(46, 46)
+	emblem_panel.custom_minimum_size = Vector2(emblem_sz, emblem_sz)
 	emblem_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	emblem_panel.add_theme_stylebox_override("panel", OrbitalThemeScript.make_box(Color(accent.r, accent.g, accent.b, 0.12), accent.darkened(0.25), 1, 10, 8, 8))
+	emblem_panel.add_theme_stylebox_override("panel", OrbitalThemeScript.make_box(Color(accent.r, accent.g, accent.b, 0.12), accent.darkened(0.25), 1, 8, 6, 6))
 	var icon_tex := TextureRect.new()
-	icon_tex.texture = OrbitalIconsScript.get_icon(id_mision, 26, accent)
+	icon_tex.texture = OrbitalIconsScript.get_icon(id_mision, 22 if es_destacada else 18, accent)
 	icon_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_tex.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 	emblem_panel.add_child(icon_tex)
@@ -210,7 +212,7 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 5)
+	vbox.add_theme_constant_override("separation", 3)
 	row.add_child(vbox)
 
 	var top := HBoxContainer.new()
@@ -227,7 +229,7 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 		"Misión %d · %s (%s)" % [int(cfg.get("numero", 0)), nombre_m, subtitulo_m],
 		"Mission %d · %s (%s)" % [int(cfg.get("numero", 0)), nombre_m, subtitulo_m]
 	)
-	titulo.add_theme_font_size_override("font_size", 17 if habilitada else 14)
+	titulo.add_theme_font_size_override("font_size", 16 if es_destacada else 14)
 	titulo.add_theme_color_override("font_color", OrbitalThemeScript.PALETTE["text_primary"] if habilitada else OrbitalThemeScript.PALETTE["text_secondary"])
 	titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(titulo)
@@ -246,24 +248,24 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	var desc := Label.new()
 	desc.text = desc_m
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_size_override("font_size", 13 if habilitada else 12)
+	desc.add_theme_font_size_override("font_size", 12 if es_destacada else 11)
 	desc.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94) if habilitada else OrbitalThemeScript.PALETTE["text_muted"])
 	vbox.add_child(desc)
 
 	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 10)
+	bottom.add_theme_constant_override("separation", 8)
 	vbox.add_child(bottom)
 
 	var limites := Label.new()
 	limites.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	OrbitalThemeScript.apply_mono(limites, 12)
+	OrbitalThemeScript.apply_mono(limites, 12 if es_destacada else 11)
 	limites.text = GameState.tr_es_en(
-		"Presupuesto: $%d  |  Masa máx: %.0f kg  |  Gravedad: %.2f m/s²" % [
+		"$%d · %.0f kg · %.2f m/s²" % [
 			int(cfg.get("presupuesto_max", 0)),
 			float(cfg.get("masa_maxima", 0.0)),
 			float(cfg.get("gravedad", 0.0))
 		],
-		"Budget: $%d  |  Max mass: %.0f kg  |  Gravity: %.2f m/s²" % [
+		"$%d · %.0f kg · %.2f m/s²" % [
 			int(cfg.get("presupuesto_max", 0)),
 			float(cfg.get("masa_maxima", 0.0)),
 			float(cfg.get("gravedad", 0.0))
@@ -276,7 +278,7 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool) -> Pan
 	var btn := Button.new()
 	btn.text = GameState.tr_ui("sel_launch_hangar") if habilitada else GameState.tr_es_en("En desarrollo", "In development")
 	btn.disabled = not habilitada
-	btn.custom_minimum_size = Vector2(168 if habilitada else 120, 34 if habilitada else 28)
+	btn.custom_minimum_size = Vector2(156 if es_destacada else 140, 30 if es_destacada else 26)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if habilitada:
 		OrbitalThemeScript.apply_button_variant(btn, "primary")

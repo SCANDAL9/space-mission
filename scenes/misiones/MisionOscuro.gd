@@ -21,7 +21,7 @@ const VELOCIDAD_MAX_SIN_PATAS: float = 2.5
 const INCLINACION_MAX_RAD: float = 0.45
 const TIEMPO_ESTABILIZACION: float = 0.5
 const CONSUMO_SOMBRA_ENERGIA: float = 1.6
-const POSICION_INICIO_NAVE := Vector3(-13.5, 11.5, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-10.5, 7.6, 0.0)
 
 @onready var superficie_lunar: StaticBody3D = $SuperficieLunar
 @onready var sol_lunar: DirectionalLight3D = $SolLunar
@@ -154,17 +154,22 @@ func _construir_terreno_y_zonas() -> void:
 		"oscuro_regolith"
 	)
 
-	# Marcador sutil del terminador lunar (límite entre cara iluminada y cara oculta)
-	var term_pillar := MeshInstance3D.new()
-	term_pillar.name = "MarcadorTerminador"
+	# Franja discreta del terminador anclada sobre el regolito (sin postes verticales en el vacío)
+	var term_strip := MeshInstance3D.new()
+	term_strip.name = "MarcadorTerminador"
 	var beam := BoxMesh.new()
-	beam.size = Vector3(0.08, 18.0, 0.08)
-	term_pillar.mesh = beam
-	term_pillar.position = Vector3(TERMINADOR_X, 9.0, -3.2)
-	terminator_mat = PartMeshFactoryScript.make_material(Color(0.95, 0.58, 0.2, 0.65), 0.0, 1.0, Color(1.0, 0.48, 0.16), 1.15)
+	beam.size = Vector3(0.55, 0.06, 7.5)
+	term_strip.mesh = beam
+	term_strip.position = Vector3(TERMINADOR_X, 1.03, 0.0)
+	terminator_mat = PartMeshFactoryScript.make_material(Color(0.95, 0.58, 0.2, 0.55), 0.0, 1.0, Color(1.0, 0.48, 0.16), 1.05)
 	terminator_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	term_pillar.material_override = terminator_mat
-	add_child(term_pillar)
+	term_strip.material_override = terminator_mat
+	add_child(term_strip)
+
+	if luz_relleno != null:
+		luz_relleno.light_energy = 0.58
+		if luz_relleno is OmniLight3D:
+			(luz_relleno as OmniLight3D).omni_range = 75.0
 
 	VisualFX.create_displaced_rocks(superficie_lunar, 24, -36.0, 36.0, ZONA_OBJETIVO_X, 5.0, Color(0.27, 0.29, 0.34), 8041969)
 	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_lunar, Vector3(ZONA_OBJETIVO_X, 1.06, 0.0), RADIO_ZONA_SEGURA, "PlataformaCaraOculta")
@@ -201,6 +206,8 @@ func _instanciar_jugador() -> void:
 		rb.axis_lock_angular_y = true
 
 	add_child(jugador)
+	if jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(0.8, -0.4, 19.5), Vector3(0.8, -1.6, 0.0), 50.0)
 
 
 func _instanciar_hud() -> void:

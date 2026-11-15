@@ -122,7 +122,7 @@ func _construir_slots_y_categorias() -> void:
 		btn.custom_minimum_size = Vector2(74, 38)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.focus_mode = Control.FOCUS_ALL
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.add_theme_font_size_override("font_size", 9)
 		btn.clip_text = true
 		btn.pressed.connect(func():
 			AudioFX.play_ui("click")
@@ -815,7 +815,8 @@ func _actualizar_estado_mision_especial(resumen: Dictionary, modulos_iss: Array)
 	elif GameState.mision_actual == "sol":
 		_lbl_modulos_iss.visible = true
 		var esc_txt := GameState.tr_es_en("Escudo Frontal: SÍ", "Front Shield: YES") if tiene_escudo_frontal else GameState.tr_es_en("Escudo Frontal: FALTA", "Front Shield: MISSING")
-		_lbl_modulos_iss.text = "%s  |  Radiadores: -%.0f°C/s" % [esc_txt, enfriamiento]
+		var rad_lbl := GameState.tr_es_en("Radiadores", "Radiators")
+		_lbl_modulos_iss.text = "%s\n%s: -%.0f°C/s" % [esc_txt, rad_lbl, enfriamiento]
 		_lbl_modulos_iss.add_theme_color_override("font_color", OrbitalThemeScript.PALETTE["emerald"] if (tiene_escudo_frontal and tiene_radiador) else OrbitalThemeScript.PALETTE["amber"])
 	elif GameState.mision_actual == "marte":
 		_lbl_modulos_iss.visible = true

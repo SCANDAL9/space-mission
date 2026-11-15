@@ -31,14 +31,18 @@ const PALETTE: Dictionary = {
 static func get_sans_font() -> SystemFont:
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["DejaVu Sans", "Liberation Sans", "Noto Sans", "FreeSans", "Sans-Serif"])
-	f.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	f.hinting = TextServer.HINTING_NORMAL
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 	return f
 
 
 static func get_mono_font() -> SystemFont:
 	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "FreeMono", "Monospace"])
-	f.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+	f.font_names = PackedStringArray(["Liberation Mono", "DejaVu Sans Mono", "Noto Sans Mono", "DejaVu Sans", "Monospace"])
+	f.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+	f.hinting = TextServer.HINTING_LIGHT
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 	return f
 
 

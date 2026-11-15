@@ -367,8 +367,7 @@ corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [sub_resource type="SystemFont" id="SystemFont_c4duh"]
-font_names = PackedStringArray("DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "FreeMono", "Monospace")
-antialiasing = 2
+font_names = PackedStringArray("Liberation Mono", "DejaVu Sans Mono", "Noto Sans Mono", "DejaVu Sans", "Monospace")
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gfoe4"]
 content_margin_left = 10.0
@@ -491,7 +490,7 @@ corner_radius_bottom_left = 4
 
 [sub_resource type="SystemFont" id="SystemFont_xgcyv"]
 font_names = PackedStringArray("DejaVu Sans", "Liberation Sans", "Noto Sans", "FreeSans", "Sans-Serif")
-antialiasing = 2
+hinting = 2
 
 [resource]
 default_font = SubResource("SystemFont_xgcyv")

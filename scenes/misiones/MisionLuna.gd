@@ -17,7 +17,7 @@ const VELOCIDAD_MAX_CON_PATAS: float = 5.0
 const VELOCIDAD_MAX_SIN_PATAS: float = 2.5
 const INCLINACION_MAX_RAD: float = 0.45
 const TIEMPO_ESTABILIZACION: float = 0.5
-const POSICION_INICIO_NAVE := Vector3(-3.2, 14.5, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-3.0, 8.8, 0.0)
 
 @onready var superficie_lunar: StaticBody3D = $SuperficieLunar
 @onready var fallback_camera: Camera3D = $FallbackCamera
@@ -109,22 +109,35 @@ func _construir_terreno_y_pad() -> void:
 		0.94,
 		"luna_regolith"
 	)
-	VisualFX.create_displaced_rocks(superficie_lunar, 20, -30.0, 30.0, 0.0, 4.9, Color(0.34, 0.36, 0.40), 11071969)
+	VisualFX.create_displaced_rocks(superficie_lunar, 20, -30.0, 30.0, 0.0, 6.2, Color(0.38, 0.40, 0.44), 11071969)
 
-	# Anillos de cráter lunares discretos fuera de la zona de aterrizaje
-	var crater_mat := VisualFX.make_textured_pbr(Color(0.32, 0.34, 0.38), 0.04, 0.95, Color.BLACK, 0.0, "crater_rim", 0.2, 2.5, 0.45)
-	for c_cfg in [[-14.5, 2.2], [-8.5, 1.4], [9.2, 1.6], [16.5, 2.4]]:
-		var cr := MeshInstance3D.new()
+	# Esculpido sutil de cráteres con depresión central oscura (sin aros planos)
+	var rim_mat := VisualFX.make_textured_pbr(Color(0.36, 0.38, 0.42), 0.04, 0.94, Color.BLACK, 0.0, "crater_rim", 0.08, 0.65, 0.16)
+	var bowl_mat := VisualFX.make_textured_pbr(Color(0.18, 0.19, 0.22), 0.02, 0.96, Color.BLACK, 0.0, "crater_bowl", 0.07, 0.55, 0.14)
+	for c_cfg in [[-14.5, 2.2], [-8.5, 1.5], [9.2, 1.7], [16.5, 2.5]]:
+		var cx := float(c_cfg[0])
+		var cr_rad := float(c_cfg[1])
+		var rim := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = float(c_cfg[1]) * 0.72
-		tm.outer_radius = float(c_cfg[1])
-		tm.rings = 18
-		tm.ring_segments = 10
-		cr.mesh = tm
-		cr.scale = Vector3(1.0, 0.28, 1.0)
-		cr.position = Vector3(float(c_cfg[0]), 0.98, -1.8)
-		cr.material_override = crater_mat
-		superficie_lunar.add_child(cr)
+		tm.inner_radius = cr_rad * 0.78
+		tm.outer_radius = cr_rad
+		tm.rings = 24
+		tm.ring_segments = 12
+		rim.mesh = tm
+		rim.scale = Vector3(1.0, 0.18, 1.0)
+		rim.position = Vector3(cx, 0.96, -2.6)
+		rim.material_override = rim_mat
+		superficie_lunar.add_child(rim)
+
+		var bowl := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = cr_rad * 0.80
+		bm.bottom_radius = cr_rad * 0.52
+		bm.height = 0.08
+		bowl.mesh = bm
+		bowl.position = Vector3(cx, 0.97, -2.6)
+		bowl.material_override = bowl_mat
+		superficie_lunar.add_child(bowl)
 
 	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_lunar, Vector3(0.0, 1.05, 0.0), RADIO_ZONA_SEGURA, "PlataformaAlunizaje")
 	pad_mat = pad_info.get("pad_mat")
@@ -160,6 +173,8 @@ func _instanciar_jugador() -> void:
 		rb.axis_lock_angular_y = true
 
 	add_child(jugador)
+	if jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(0.0, -0.4, 19.5), Vector3(0.0, -1.8, 0.0), 50.0)
 
 
 func _instanciar_hud() -> void:

@@ -3,3 +3,7 @@
 *.translation
 export_presets.cfg
 .DS_Store
+
+# Local visual baselines for AI audit
+docs/visual_baseline/
+

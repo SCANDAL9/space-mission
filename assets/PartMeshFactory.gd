@@ -112,11 +112,13 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			_add_mesh(root, _cyl(0.55, 0.55, 0.05, 24), mat_dark_alloy, Vector3(0.0, 0.11, 0.0))
 
 		"espectrometro":
-			var mat_sci := make_material(Color(0.58, 0.44, 0.86), 0.62, 0.28, Color.BLACK, 0.0, "spectrometer_housing")
-			_add_mesh(root, _box(Vector3(0.44, 0.42, 0.44)), mat_sci, Vector3.ZERO)
-			_add_mesh(root, _cyl(0.14, 0.18, 0.26, 16), mat_titanium, Vector3(0.24, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
-			var mat_lens := make_material(Color(0.32, 0.88, 1.0), 0.3, 0.06, Color(0.25, 0.84, 1.0), 1.45, "lens_optic")
-			_add_mesh(root, _cyl(0.10, 0.10, 0.04, 16), mat_lens, Vector3(0.37, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
+			var mat_sci := make_material(Color(0.58, 0.48, 0.88), 0.36, 0.34, Color(0.14, 0.10, 0.28), 0.12, "spectrometer_housing")
+			_add_mesh(root, _box(Vector3(0.46, 0.42, 0.42)), mat_sci, Vector3(-0.04, 0.0, 0.0))
+			_add_mesh(root, _cyl(0.22, 0.22, 0.12, 16), mat_gold, Vector3(-0.24, 0.0, 0.0), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(root, _cyl(0.14, 0.19, 0.28, 18), mat_titanium, Vector3(0.23, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
+			_add_mesh(root, _cyl(0.16, 0.16, 0.06, 18), mat_gold, Vector3(0.32, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
+			var mat_lens := make_material(Color(0.32, 0.88, 1.0), 0.25, 0.08, Color(0.25, 0.84, 1.0), 1.45, "lens_optic")
+			_add_mesh(root, _cyl(0.11, 0.11, 0.04, 18), mat_lens, Vector3(0.38, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
 
 		"satelite_rep":
 			_add_mesh(root, _cyl(0.24, 0.24, 0.32, 16), mat_gold, Vector3(0.0, -0.06, 0.0))
@@ -158,10 +160,10 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			_add_mesh(root, _cyl(0.24, 0.36, 0.10, 18), mat_dark_alloy, Vector3(0.0, -0.35, 0.0))
 
 		"radiador_termico":
-			_add_mesh(root, _box(Vector3(0.24, 0.58, 0.16)), make_material(Color(0.76, 0.44, 0.22), 0.8, 0.26), Vector3.ZERO)
-			var mat_fin := make_material(Color(0.90, 0.92, 0.96), 0.68, 0.24, Color(0.95, 0.36, 0.12), 0.28, "radiator_panel")
-			for fin_y in [-0.18, 0.0, 0.18]:
-				_add_mesh(root, _box(Vector3(0.88, 0.07, 0.46)), mat_fin, Vector3(0.0, fin_y, 0.0))
+			_add_mesh(root, _cyl(0.09, 0.09, 0.62, 12), mat_gold, Vector3(0.0, 0.0, 0.0))
+			var mat_fin := make_material(Color(0.84, 0.88, 0.94), 0.32, 0.32, Color(0.95, 0.40, 0.14), 0.18, "radiator_panel")
+			for fin_y in [-0.22, -0.11, 0.0, 0.11, 0.22]:
+				_add_mesh(root, _box(Vector3(0.86, 0.028, 0.44)), mat_fin, Vector3(0.0, fin_y, 0.0))
 
 		"paracaidas_supersonico":
 			var mat_chute := VisualFX.make_ceramic_material(Color(0.94, 0.44, 0.16))

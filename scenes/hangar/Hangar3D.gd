@@ -75,11 +75,18 @@ func _mejorar_entorno_hangar() -> void:
 
 	var plat := get_node_or_null("Pedestal/PlataformaBase") as MeshInstance3D
 	if plat != null:
-		plat.material_override = VisualFX.make_titanium_material(Color(0.18, 0.23, 0.32))
+		plat.material_override = VisualFX.make_titanium_material(Color(0.14, 0.18, 0.26))
 	var ring := get_node_or_null("Pedestal/AnilloLuz") as MeshInstance3D
 	if ring != null:
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.40
+		torus.outer_radius = 1.48
+		torus.rings = 32
+		torus.ring_segments = 12
+		ring.mesh = torus
+		ring.position.y = 0.11
 		ring.material_override = VisualFX.make_textured_pbr(
-			Color(0.18, 0.56, 0.82), 0.72, 0.26, Color(0.14, 0.58, 0.90), 0.42, "hangar_ring"
+			Color(0.22, 0.68, 0.95), 0.25, 0.30, Color(0.16, 0.66, 0.96), 0.95, "hangar_ring"
 		)
 
 
@@ -375,18 +382,19 @@ func _construir_marcadores_ranuras() -> void:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = Color(0.4, 0.55, 0.75, 0.08)
+		mat.albedo_color = Color(0.4, 0.55, 0.75, 0.04)
 		mesh_inst.material_override = mat
 		contenedor.add_child(mesh_inst)
 
 		var etiqueta := Label3D.new()
 		var slot_key := str(slot.get("key", "core"))
 		etiqueta.text = GameState.obtener_texto_slot(slot_key, true)
-		etiqueta.font_size = 24
+		etiqueta.font_size = 22
 		etiqueta.pixel_size = 0.004
+		etiqueta.outline_size = 4
 		etiqueta.position = Vector3(0.0, 0.0, 0.46)
 		etiqueta.modulate = Color(0.7, 0.82, 0.95, 0.7)
-		etiqueta.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		contenedor.add_child(etiqueta)
 
 		slots_root.add_child(contenedor)
@@ -421,13 +429,16 @@ func _actualizar_estilos_ranuras() -> void:
 		var esta_hover: bool = has_slot_hover and (pos == slot_hover)
 		var esta_ocupada: bool = ocupadas.has(pos)
 
-		if esta_seleccionada:
-			mat.albedo_color = Color(0.22, 0.88, 1.0, 0.28)
+		if esta_seleccionada and not esta_ocupada:
+			mat.albedo_color = Color(0.22, 0.88, 1.0, 0.20)
 			label.visible = true
 			label.modulate = Color(0.55, 0.96, 1.0, 1.0)
+		elif esta_seleccionada:
+			mat.albedo_color = Color(0.22, 0.88, 1.0, 0.05)
+			label.visible = false
 		elif esta_hover:
-			mat.albedo_color = Color(0.32, 0.94, 0.72, 0.22)
-			label.visible = true
+			mat.albedo_color = Color(0.32, 0.94, 0.72, 0.16 if not esta_ocupada else 0.06)
+			label.visible = not esta_ocupada
 			label.modulate = Color(0.65, 1.0, 0.84, 0.95)
 		elif esta_ocupada:
 			mat.albedo_color = Color(0.3, 0.5, 0.7, 0.02)

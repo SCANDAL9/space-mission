@@ -33,6 +33,8 @@ var _pluma_right: MeshInstance3D = null
 var _pluma_main_mat: ShaderMaterial = null
 var _shake_trauma: float = 0.0
 var _look_ahead: Vector3 = Vector3.ZERO
+var _cam_side_offset: Vector3 = CAM_SIDE_OFFSET
+var _cam_look_offset: Vector3 = Vector3(0.0, 0.4, 0.0)
 var _rng := RandomNumberGenerator.new()
 
 
@@ -57,6 +59,7 @@ func _ready() -> void:
 		GameState.preparar_vuelo()
 
 	_construir_nave_desde_gamestate()
+	_configurar_luz_relleno_nave()
 	_configurar_pluma_visual()
 	_aplicar_camara_lateral()
 
@@ -197,8 +200,29 @@ func _process(delta: float) -> void:
 		if bool(GameState.settings.get("reducir_movimiento", false)):
 			target_ahead = Vector3.ZERO
 		_look_ahead = _look_ahead.lerp(target_ahead, clampf(delta * 4.5, 0.0, 1.0))
-		camera_3d.position = CAM_SIDE_OFFSET + _look_ahead + shake_offset
-		camera_3d.look_at(global_position + Vector3(0.0, 0.4, 0.0) + _look_ahead * 0.55, Vector3.UP)
+		camera_3d.position = _cam_side_offset + _look_ahead + shake_offset
+		camera_3d.look_at(global_position + _cam_look_offset + _look_ahead * 0.55, Vector3.UP)
+
+
+func set_camera_framing(side_offset: Vector3, look_offset: Vector3, fov_deg: float = 48.0) -> void:
+	_cam_side_offset = side_offset
+	_cam_look_offset = look_offset
+	if camera_3d != null:
+		camera_3d.fov = fov_deg
+	_aplicar_camara_lateral()
+
+
+func _configurar_luz_relleno_nave() -> void:
+	if get_node_or_null("ShipRimLight") != null:
+		return
+	var rim := OmniLight3D.new()
+	rim.name = "ShipRimLight"
+	rim.position = Vector3(-1.8, 1.8, 3.8)
+	rim.light_color = Color(0.84, 0.90, 1.0)
+	rim.light_energy = 0.72
+	rim.omni_range = 14.0
+	rim.shadow_enabled = false
+	add_child(rim)
 
 
 func trigger_shake(trauma: float) -> void:
@@ -218,8 +242,8 @@ func alternar_camara() -> void:
 func _aplicar_camara_lateral() -> void:
 	if camera_3d == null:
 		return
-	camera_3d.position = CAM_SIDE_OFFSET
-	camera_3d.look_at(global_position + Vector3(0.0, 0.4, 0.0), Vector3.UP)
+	camera_3d.position = _cam_side_offset
+	camera_3d.look_at(global_position + _cam_look_offset, Vector3.UP)
 	camera_3d.current = true
 
 

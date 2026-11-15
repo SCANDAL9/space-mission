@@ -122,23 +122,12 @@ func _inicializar_gamestate() -> void:
 func _configurar_tierra_visual() -> void:
 	var planeta := get_node_or_null("TierraOrbita/PlanetaTierra") as MeshInstance3D
 	if planeta != null:
-		planeta.material_override = VisualFX.make_textured_pbr(
-			Color(0.11, 0.40, 0.84), 0.06, 0.56, Color(0.05, 0.18, 0.46), 0.35,
-			"earth_continents", 0.075, 1.8, 0.35, Vector3(2.0, 1.0, 1.0), false
-		)
+		planeta.material_override = VisualFX.make_earth_surface_material()
 	if tierra_nubes != null:
-		var cl_tex: Texture2D = VisualFX.get_noise_pair("earth_clouds", 0.08, 1.0, 911, false, 128)["height"]
-		var cl_mat := StandardMaterial3D.new()
-		cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		cl_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.28)
-		cl_mat.albedo_texture = cl_tex
-		cl_mat.emission_enabled = true
-		cl_mat.emission = Color(0.24, 0.36, 0.55)
-		cl_mat.emission_energy_multiplier = 0.22
-		tierra_nubes.material_override = cl_mat
+		tierra_nubes.material_override = VisualFX.make_earth_clouds_material()
 	var atmo := get_node_or_null("TierraOrbita/AtmosferaTierra") as MeshInstance3D
 	if atmo != null:
-		atmo.material_override = VisualFX.make_atmosphere_shell(Color(0.28, 0.68, 1.0), 3.0, 1.25)
+		atmo.material_override = VisualFX.make_atmosphere_shell(Color(0.28, 0.72, 1.0), 2.6, 1.45)
 
 
 func _crear_campo_estrellas() -> void:
@@ -377,6 +366,8 @@ func _instanciar_jugador() -> void:
 		rb.axis_lock_angular_y = true
 
 	add_child(jugador)
+	if jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(3.0, 0.4, 19.0), Vector3(3.0, 0.2, 0.0), 48.0)
 
 
 func _instanciar_hud() -> void:

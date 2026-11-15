@@ -22,14 +22,15 @@ bottom_radius = 1.36
 height = 0.05
 
 [sub_resource type="SphereMesh" id="SphereMesh_com"]
-radius = 0.12
-height = 0.24
+radius = 0.06
+height = 0.12
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_com"]
 render_priority = 10
+transparency = 1
 no_depth_test = true
 shading_mode = 0
-albedo_color = Color(0.2, 0.95, 0.55, 1)
+albedo_color = Color(0.2, 0.95, 0.55, 0.72)
 
 [node name="Hangar3D" type="Node3D"]
 script = ExtResource("1_hangar3d")
@@ -77,13 +78,14 @@ mesh = SubResource("SphereMesh_com")
 material_override = SubResource("StandardMaterial3D_com")
 
 [node name="CoMLabel" type="Label3D" parent="CoMMarker"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0.58)
 pixel_size = 0.004
 billboard = 1
 no_depth_test = true
 render_priority = 11
 text = "CoM (0.00, 0.00)"
-font_size = 28
+font_size = 22
+outline_size = 6
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 

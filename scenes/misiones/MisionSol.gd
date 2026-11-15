@@ -13,14 +13,14 @@ const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
 
-const SOL_POS := Vector3(0.0, 26.0, 0.0)
-const ZONA_PERIHELIO := Vector3(0.0, 11.5, 0.0)
-const DIST_PERIHELIO_MAX: float = 20.5
-const RADIO_MIN_SEGURIDAD: float = 12.2
+const SOL_POS := Vector3(0.0, 16.5, 0.0)
+const ZONA_PERIHELIO := Vector3(0.0, 7.2, 0.0)
+const DIST_PERIHELIO_MAX: float = 11.5
+const RADIO_MIN_SEGURIDAD: float = 8.2
 const TEMP_ALERTA: float = 750.0
 const TEMP_CRITICA: float = 1000.0
 const TEMP_ESTABILIZACION_VICTORIA: float = 650.0
-const POSICION_INICIO_NAVE := Vector3(-11.0, 3.0, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-7.0, 2.5, 0.0)
 
 @onready var sol_estrella: MeshInstance3D = $SolEstrella
 @onready var corona_solar: MeshInstance3D = $SolEstrella/CoronaSolar
@@ -148,6 +148,8 @@ func _instanciar_jugador() -> void:
 		rb.axis_lock_angular_y = true
 
 	add_child(jugador)
+	if jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(1.5, 4.2, 24.0), Vector3(1.5, 3.8, 0.0), 54.0)
 
 
 func _instanciar_hud() -> void:

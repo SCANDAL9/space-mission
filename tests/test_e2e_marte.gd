@@ -35,7 +35,7 @@ func _run_tests(gs: Node) -> void:
 	root.add_child(sel)
 	await process_frame
 	_check(sel.find_child("Card_marte", true, false) != null, "SelectorMision debe mostrar tarjeta Descenso en Marte")
-	var badge := sel.get_node_or_null("Margen/RootVBox/Header/Badge") as Label
+	var badge := sel.find_child("Badge", true, false) as Label
 	_check(badge != null and "5 / 5" in badge.text, "Badge debe reflejar campaña completa 5 / 5")
 	sel.queue_free()
 	await process_frame

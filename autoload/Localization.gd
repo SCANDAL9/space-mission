@@ -141,10 +141,10 @@ const PART_TEXTS: Dictionary = {
 const CAT_LABELS: Dictionary = {
 	"Todas": {"es": "Todas", "en": "All"},
 	"Núcleo": {"es": "Núcleo", "en": "Core"},
-	"Propulsión/RCS": {"es": "Propulsión/RCS", "en": "Propulsion/RCS"},
-	"Energía/Combustible": {"es": "Energía/Combustible", "en": "Power/Fuel"},
+	"Propulsión/RCS": {"es": "Prop / RCS", "en": "Prop / RCS"},
+	"Energía/Combustible": {"es": "Energía", "en": "Pwr / Fuel"},
 	"Módulos ISS": {"es": "Módulos ISS", "en": "ISS Modules"},
-	"Ciencia/Defensa": {"es": "Ciencia/Defensa", "en": "Science/Defense"}
+	"Ciencia/Defensa": {"es": "Ciencia/Def", "en": "Sci / Def"}
 }
 
 const SLOT_LABELS: Dictionary = {

@@ -15,22 +15,42 @@ const SHADER_SCREEN_FX := preload("res://assets/shaders/screen_fx.gdshader")
 static var _tex_cache: Dictionary = {}
 
 
-static func get_noise_pair(key: String, frequency: float = 0.08, bump_strength: float = 2.4, seed_val: int = 101, cellular: bool = false, size: int = 128) -> Dictionary:
+static func get_noise_pair(key: String, frequency: float = 0.05, bump_strength: float = 0.75, seed_val: int = 101, cellular: bool = false, size: int = 128) -> Dictionary:
 	if _tex_cache.has(key):
 		return _tex_cache[key]
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_val
-	noise.frequency = frequency
-	noise.fractal_octaves = 4
+	noise.frequency = minf(frequency, 0.09)
+	noise.fractal_octaves = 3
 	noise.noise_type = FastNoiseLite.TYPE_CELLULAR if cellular else FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	var img_height: Image = noise.get_seamless_image(size, size, false, false, 0.25)
+
+	# Build subtle mipmapped albedo detail [0.88..1.0] & roughness [0.80..1.0] so meshes never stipple black
+	var img_alb := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var img_rough := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for py in range(size):
+		for px in range(size):
+			var v: float = img_height.get_pixel(px, py).r
+			var a: float = lerpf(0.88, 1.00, v)
+			var rg: float = lerpf(0.78, 1.00, v)
+			img_alb.set_pixel(px, py, Color(a, a, a, 1.0))
+			img_rough.set_pixel(px, py, Color(rg, rg, rg, 1.0))
+	img_alb.generate_mipmaps()
+	img_rough.generate_mipmaps()
+	img_height.generate_mipmaps()
+
 	var height_tex := ImageTexture.create_from_image(img_height)
+	var alb_tex := ImageTexture.create_from_image(img_alb)
+	var rough_tex := ImageTexture.create_from_image(img_rough)
 
 	var img_normal: Image = img_height.duplicate()
-	img_normal.bump_map_to_normal_map(bump_strength)
+	img_normal.bump_map_to_normal_map(minf(bump_strength, 0.85))
+	img_normal.generate_mipmaps()
 	var normal_tex := ImageTexture.create_from_image(img_normal)
 
 	var entry := {
+		"albedo": alb_tex,
+		"rough": rough_tex,
 		"height": height_tex,
 		"normal": normal_tex
 	}
@@ -61,6 +81,8 @@ static func get_solar_grid_pair() -> Dictionary:
 				var shimmer: float = 0.04 * sin(float(x) * 0.22 + float(y) * 0.17)
 				img_alb.set_pixel(x, y, Color(0.08 + shimmer, 0.22 + shimmer, 0.54 + shimmer, 1.0))
 				img_nrm.set_pixel(x, y, Color(0.5, 0.5, 1.0, 1.0))
+	img_alb.generate_mipmaps()
+	img_nrm.generate_mipmaps()
 	var entry := {
 		"albedo": ImageTexture.create_from_image(img_alb),
 		"normal": ImageTexture.create_from_image(img_nrm)
@@ -69,16 +91,16 @@ static func get_solar_grid_pair() -> Dictionary:
 	return entry
 
 
-static func make_textured_pbr(albedo: Color, metallic: float, roughness: float, emission: Color = Color.BLACK, emission_energy: float = 0.0, noise_key: String = "brushed_metal", freq: float = 0.14, bump: float = 1.6, normal_scale: float = 0.35, uv_scale: Vector3 = Vector3(2.0, 2.0, 2.0), cellular: bool = false) -> StandardMaterial3D:
+static func make_textured_pbr(albedo: Color, metallic: float, roughness: float, emission: Color = Color.BLACK, emission_energy: float = 0.0, noise_key: String = "brushed_metal", freq: float = 0.06, bump: float = 0.65, normal_scale: float = 0.16, uv_scale: Vector3 = Vector3(1.5, 1.5, 1.5), cellular: bool = false) -> StandardMaterial3D:
 	var texs := get_noise_pair(noise_key, freq, bump, 17 + noise_key.length() * 13, cellular)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = albedo
-	mat.albedo_texture = texs["height"]
+	mat.albedo_texture = texs["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = texs["normal"]
-	mat.normal_scale = normal_scale
-	mat.roughness_texture = texs["height"]
-	mat.metallic = metallic
+	mat.normal_scale = clampf(normal_scale, 0.06, 0.22)
+	mat.roughness_texture = texs["rough"]
+	mat.metallic = clampf(metallic, 0.0, 0.48)
 	mat.roughness = roughness
 	mat.uv1_scale = uv_scale
 	if emission_energy > 0.0:
@@ -95,76 +117,76 @@ static func make_solar_panel_material() -> StandardMaterial3D:
 	mat.albedo_texture = grid["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = grid["normal"]
-	mat.normal_scale = 0.55
-	mat.metallic = 0.52
-	mat.roughness = 0.22
+	mat.normal_scale = 0.22
+	mat.metallic = 0.34
+	mat.roughness = 0.26
 	mat.uv1_scale = Vector3(2.0, 2.0, 1.0)
 	mat.emission_enabled = true
-	mat.emission = Color(0.06, 0.22, 0.58)
-	mat.emission_energy_multiplier = 0.35
+	mat.emission = Color(0.08, 0.28, 0.68)
+	mat.emission_energy_multiplier = 0.42
 	return mat
 
 
 static func make_gold_mli_material() -> StandardMaterial3D:
 	return make_textured_pbr(
-		Color(0.96, 0.72, 0.24),
-		0.92,
-		0.28,
-		Color(0.24, 0.14, 0.02),
-		0.15,
+		Color(0.98, 0.78, 0.32),
+		0.42,
+		0.32,
+		Color(0.32, 0.20, 0.04),
+		0.22,
 		"mli_crinkle",
-		0.24,
-		3.6,
+		0.07,
 		0.75,
-		Vector3(3.0, 3.0, 3.0),
+		0.20,
+		Vector3(2.0, 2.0, 2.0),
 		true
 	)
 
 
-static func make_ceramic_material(tint: Color = Color(0.88, 0.91, 0.96)) -> StandardMaterial3D:
+static func make_ceramic_material(tint: Color = Color(0.90, 0.93, 0.98)) -> StandardMaterial3D:
 	return make_textured_pbr(
 		tint,
-		0.12,
+		0.08,
 		0.48,
-		Color.BLACK,
-		0.0,
+		Color(0.08, 0.10, 0.14),
+		0.08,
 		"ceramic_grain",
-		0.18,
-		1.2,
-		0.24,
-		Vector3(2.5, 2.5, 2.5),
+		0.05,
+		0.45,
+		0.12,
+		Vector3(1.5, 1.5, 1.5),
 		false
 	)
 
 
-static func make_titanium_material(tint: Color = Color(0.56, 0.63, 0.72)) -> StandardMaterial3D:
+static func make_titanium_material(tint: Color = Color(0.66, 0.73, 0.82)) -> StandardMaterial3D:
 	return make_textured_pbr(
 		tint,
-		0.84,
-		0.32,
-		Color.BLACK,
-		0.0,
+		0.38,
+		0.38,
+		Color(0.10, 0.13, 0.18),
+		0.12,
 		"titanium_brush",
-		0.22,
-		1.8,
-		0.32,
-		Vector3(2.0, 4.0, 2.0),
+		0.05,
+		0.55,
+		0.14,
+		Vector3(1.5, 2.5, 1.5),
 		false
 	)
 
 
 static func make_carbon_shield_material() -> StandardMaterial3D:
 	return make_textured_pbr(
-		Color(0.22, 0.23, 0.26),
-		0.25,
-		0.78,
-		Color(0.45, 0.14, 0.04),
-		0.08,
+		Color(0.32, 0.34, 0.38),
+		0.18,
+		0.68,
+		Color(0.45, 0.18, 0.06),
+		0.18,
 		"carbon_weave",
-		0.32,
-		2.8,
-		0.55,
-		Vector3(3.5, 3.5, 3.5),
+		0.08,
+		0.70,
+		0.18,
+		Vector3(2.0, 2.0, 2.0),
 		true
 	)
 
@@ -235,51 +257,51 @@ static func apply_world_environment(world_env: WorldEnvironment, profile: String
 			env.background_mode = Environment.BG_COLOR
 			env.background_color = Color(0.03, 0.05, 0.09)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.24, 0.30, 0.42)
-			env.ambient_light_energy = 0.55
-			env.glow_intensity = 0.38
+			env.ambient_light_color = Color(0.56, 0.66, 0.82)
+			env.ambient_light_energy = 0.88
+			env.glow_intensity = 0.36
 		"luna":
 			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.012, 0.018, 0.035)
+			env.background_color = Color(0.014, 0.020, 0.038)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.14, 0.17, 0.24)
-			env.ambient_light_energy = 0.35
-			env.glow_intensity = 0.36
+			env.ambient_light_color = Color(0.48, 0.56, 0.72)
+			env.ambient_light_energy = 0.72
+			env.glow_intensity = 0.34
 		"lado_oscuro":
 			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.010, 0.014, 0.028)
+			env.background_color = Color(0.012, 0.016, 0.032)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.11, 0.14, 0.22)
-			env.ambient_light_energy = 0.28
-			env.glow_intensity = 0.42
+			env.ambient_light_color = Color(0.32, 0.42, 0.64)
+			env.ambient_light_energy = 0.48
+			env.glow_intensity = 0.40
 		"sol":
 			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.035, 0.018, 0.014)
+			env.background_color = Color(0.04, 0.02, 0.016)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.32, 0.22, 0.16)
-			env.ambient_light_energy = 0.38
+			env.ambient_light_color = Color(0.72, 0.56, 0.44)
+			env.ambient_light_energy = 0.78
 			env.glow_intensity = 0.62
 			env.glow_bloom = 0.14
 			env.glow_hdr_threshold = 0.92
 		"marte":
 			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.19, 0.11, 0.08)
+			env.background_color = Color(0.22, 0.12, 0.085)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.46, 0.30, 0.22)
-			env.ambient_light_energy = 0.48
+			env.ambient_light_color = Color(0.78, 0.56, 0.44)
+			env.ambient_light_energy = 0.84
 			env.fog_enabled = true
-			env.fog_light_color = Color(0.62, 0.36, 0.25)
-			env.fog_light_energy = 0.65
-			env.fog_density = 0.0085
-			env.fog_aerial_perspective = 0.55
-			env.glow_intensity = 0.35
+			env.fog_light_color = Color(0.72, 0.42, 0.28)
+			env.fog_light_energy = 0.78
+			env.fog_density = 0.012
+			env.fog_aerial_perspective = 0.65
+			env.glow_intensity = 0.34
 		"iss":
 			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.012, 0.020, 0.042)
+			env.background_color = Color(0.014, 0.024, 0.048)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.18, 0.24, 0.34)
-			env.ambient_light_energy = 0.42
-			env.glow_intensity = 0.44
+			env.ambient_light_color = Color(0.52, 0.64, 0.82)
+			env.ambient_light_energy = 0.76
+			env.glow_intensity = 0.42
 
 
 static func create_spherical_starfield(parent: Node3D, count: int = 850, radius: float = 155.0, seed_val: int = 42, include_backdrop_dome: bool = true) -> Node3D:
@@ -363,10 +385,11 @@ static func create_terrain_ground(parent: Node3D, size: Vector3, low_col: Color,
 	var visual := MeshInstance3D.new()
 	visual.name = "TerrenoSuperficie"
 	var mesh := BoxMesh.new()
-	mesh.size = size
+	mesh.size = Vector3(size.x, size.y, maxf(size.z, 42.0))
 	mesh.subdivide_width = 72
-	mesh.subdivide_depth = 8
+	mesh.subdivide_depth = 16
 	visual.mesh = mesh
+	visual.position.z = 3.0
 	visual.material_override = make_terrain_shader_material(low_col, high_col, rough, 0.28, noise_key)
 	parent.add_child(visual)
 	return visual
@@ -455,6 +478,110 @@ static func create_landing_pad_visual(parent: Node3D, pad_pos: Vector3, radius: 
 	return {"pad": pad, "pad_mat": pad_mat, "beacon_mats": beacon_mats}
 
 
+static func make_earth_surface_material() -> StandardMaterial3D:
+	var e_tex: ImageTexture
+	if _tex_cache.has("earth_biome_map"):
+		e_tex = _tex_cache["earth_biome_map"]
+	else:
+		var fn := FastNoiseLite.new()
+		fn.seed = 2026
+		fn.frequency = 0.032
+		fn.fractal_octaves = 4
+		var raw_img: Image = fn.get_seamless_image(256, 128, false, false, 0.25)
+		var bio := Image.create(256, 128, false, Image.FORMAT_RGBA8)
+		for y in range(128):
+			var lat: float = absf((float(y) / 127.0) * 2.0 - 1.0)
+			for x in range(256):
+				var v: float = raw_img.get_pixel(x, y).r
+				var col: Color
+				if lat > 0.84 + v * 0.08:
+					col = Color(0.92, 0.96, 1.0)
+				elif v < 0.50:
+					col = Color(0.05, 0.20, 0.56).lerp(Color(0.08, 0.34, 0.74), v / 0.50)
+				elif v < 0.55:
+					col = Color(0.14, 0.52, 0.72)
+				elif v < 0.72:
+					col = Color(0.16, 0.44, 0.22).lerp(Color(0.46, 0.54, 0.26), (v - 0.55) / 0.17)
+				else:
+					col = Color(0.60, 0.52, 0.36)
+				bio.set_pixel(x, y, col)
+		bio.generate_mipmaps()
+		e_tex = ImageTexture.create_from_image(bio)
+		_tex_cache["earth_biome_map"] = e_tex
+
+	var earth_mat := StandardMaterial3D.new()
+	earth_mat.albedo_color = Color.WHITE
+	earth_mat.albedo_texture = e_tex
+	earth_mat.roughness = 0.52
+	earth_mat.metallic = 0.06
+	earth_mat.emission_enabled = true
+	earth_mat.emission = Color(0.08, 0.22, 0.48)
+	earth_mat.emission_energy_multiplier = 0.38
+	return earth_mat
+
+
+static func make_earth_clouds_material() -> StandardMaterial3D:
+	var cloud_tex: Texture2D
+	if _tex_cache.has("earth_cloud_alpha"):
+		cloud_tex = _tex_cache["earth_cloud_alpha"]
+	else:
+		var fn_c := FastNoiseLite.new()
+		fn_c.seed = 911
+		fn_c.frequency = 0.05
+		fn_c.fractal_octaves = 4
+		var rc: Image = fn_c.get_seamless_image(256, 128, false, false, 0.25)
+		var ca := Image.create(256, 128, false, Image.FORMAT_RGBA8)
+		for y in range(128):
+			for x in range(256):
+				var v: float = rc.get_pixel(x, y).r
+				var a: float = clampf((v - 0.48) * 3.1, 0.0, 0.85)
+				ca.set_pixel(x, y, Color(0.96, 0.98, 1.0, a))
+		ca.generate_mipmaps()
+		cloud_tex = ImageTexture.create_from_image(ca)
+		_tex_cache["earth_cloud_alpha"] = cloud_tex
+	var cl_mat := StandardMaterial3D.new()
+	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cl_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.85)
+	cl_mat.albedo_texture = cloud_tex
+	cl_mat.emission_enabled = true
+	cl_mat.emission = Color(0.55, 0.68, 0.86)
+	cl_mat.emission_energy_multiplier = 0.25
+	return cl_mat
+
+
+static func create_mars_horizon_haze(parent: Node3D) -> MeshInstance3D:
+	var haze := MeshInstance3D.new()
+	haze.name = "MarteHorizonteNeblina"
+	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var quad := QuadMesh.new()
+	quad.size = Vector2(180.0, 26.0)
+	haze.mesh = quad
+	haze.position = Vector3(0.0, 10.5, -18.0)
+	var h_tex: ImageTexture
+	if _tex_cache.has("mars_horizon_grad"):
+		h_tex = _tex_cache["mars_horizon_grad"]
+	else:
+		var img := Image.create(8, 128, false, Image.FORMAT_RGBA8)
+		for y in range(128):
+			var t: float = float(y) / 127.0 # 0=top, 1=bottom
+			var alpha: float = clampf(pow(t, 2.2) * 0.72, 0.0, 0.72)
+			var col := Color(0.45, 0.22, 0.14).lerp(Color(0.84, 0.46, 0.24), t)
+			col.a = alpha
+			for x in range(8):
+				img.set_pixel(x, y, col)
+		img.generate_mipmaps()
+		h_tex = ImageTexture.create_from_image(img)
+		_tex_cache["mars_horizon_grad"] = h_tex
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color.WHITE
+	mat.albedo_texture = h_tex
+	haze.material_override = mat
+	parent.add_child(haze)
+	return haze
+
+
 static func create_earth_backdrop(parent: Node3D, pos: Vector3, radius: float, node_name: String = "TierraVisual") -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = node_name
@@ -470,40 +597,31 @@ static func create_earth_backdrop(parent: Node3D, pos: Vector3, radius: float, n
 	sp.radial_segments = 48
 	sp.rings = 24
 	surf.mesh = sp
-	var earth_mat := make_textured_pbr(Color(0.12, 0.42, 0.85), 0.06, 0.58, Color(0.06, 0.22, 0.52), 0.42, "earth_continents", 0.075, 1.8, 0.35, Vector3(2.0, 1.0, 1.0), false)
-	surf.material_override = earth_mat
+	surf.material_override = make_earth_surface_material()
 	rig.add_child(surf)
 
 	var clouds := MeshInstance3D.new()
 	clouds.name = "Nubes"
 	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cl := SphereMesh.new()
-	cl.radius = radius * 1.015
-	cl.height = radius * 2.03
+	cl.radius = radius * 1.022
+	cl.height = radius * 2.044
 	cl.radial_segments = 40
 	cl.rings = 20
 	clouds.mesh = cl
-	var cloud_tex: Texture2D = get_noise_pair("earth_clouds", 0.08, 1.0, 911, false, 128)["height"]
-	var cl_mat := StandardMaterial3D.new()
-	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cl_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.28)
-	cl_mat.albedo_texture = cloud_tex
-	cl_mat.emission_enabled = true
-	cl_mat.emission = Color(0.25, 0.36, 0.55)
-	cl_mat.emission_energy_multiplier = 0.25
-	clouds.material_override = cl_mat
+	clouds.material_override = make_earth_clouds_material()
 	rig.add_child(clouds)
 
 	var atmo := MeshInstance3D.new()
 	atmo.name = "Atmosfera"
 	atmo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var am := SphereMesh.new()
-	am.radius = radius * 1.06
-	am.height = radius * 2.12
+	am.radius = radius * 1.075
+	am.height = radius * 2.15
 	am.radial_segments = 40
 	am.rings = 20
 	atmo.mesh = am
-	atmo.material_override = make_atmosphere_shell(Color(0.28, 0.68, 1.0), 3.0, 1.25)
+	atmo.material_override = make_atmosphere_shell(Color(0.28, 0.72, 1.0), 2.6, 1.45)
 	rig.add_child(atmo)
 
 	return {"rig": rig, "clouds": clouds}
