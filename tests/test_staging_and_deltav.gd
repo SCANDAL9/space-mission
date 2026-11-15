@@ -20,10 +20,15 @@ func _init() -> void:
 		quit(1)
 		return
 
-	var gs: Node = gs_script.new()
-	gs.name = "GameState"
-	root.add_child(gs)
 	await process_frame
+	var gs: Node = root.get_node_or_null("GameState")
+	var owns_gs: bool = false
+	if gs == null:
+		gs = gs_script.new()
+		gs.name = "GameState"
+		root.add_child(gs)
+		owns_gs = true
+		await process_frame
 
 	# 1. Construcción libre > 15 piezas vertical y horizontal (sin techo 3x3 ni 9)
 	gs.establecer_modo_sandbox(true)
@@ -122,7 +127,40 @@ func _init() -> void:
 	gs.ciencia_acumulada = 100
 	_check(gs.desbloquear_pieza("bahia_rover") and gs.esta_pieza_desbloqueada("bahia_rover"), "Debe poderse desbloquear bahia_rover gastando ciencia")
 
-	gs.free()
+	# 6. T3 Físicas en tiempo real: cero damping en vacío, masa dinámica al quemar combustible y expulsión física de etapa
+	var rt_gs: Node = root.get_node_or_null("GameState")
+	if rt_gs == null:
+		rt_gs = gs
+	rt_gs.establecer_modo_sandbox(true)
+	rt_gs.configurar_mision("iss")
+	rt_gs.establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 1), "stage": 2},
+		{"id_pieza": "tanque_micro", "grid_pos": Vector2i(0, 0), "stage": 2},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1), "stage": 2},
+		{"id_pieza": "desacoplador_axial", "grid_pos": Vector2i(0, -2), "stage": 1},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(0, -3), "stage": 1},
+		{"id_pieza": "motor_ascenso", "grid_pos": Vector2i(0, -4), "stage": 1}
+	])
+	rt_gs.preparar_vuelo()
+	var host := Node3D.new()
+	root.add_child(host)
+	var nave_scene := load("res://scenes/nave/NaveJugador.tscn") as PackedScene
+	var nave: RigidBody3D = nave_scene.instantiate() as RigidBody3D
+	host.add_child(nave)
+	await process_frame
+	_check(is_zero_approx(nave.linear_damp), "NaveJugador debe mantener linear_damp == 0.0 en vacío")
+	_check(is_zero_approx(nave.angular_damp), "NaveJugador debe mantener angular_damp == 0.0 en vacío")
+	var m_full_rt: float = nave.mass
+	nave.recalcular_masa_y_com_en_vivo(10.0, float(rt_gs.telemetria.get("combustible_max", 200.0)))
+	_check(nave.mass < m_full_rt, "Consumir combustible debe reducir mass dinámica de RigidBody3D (%.1f -> %.1f)" % [m_full_rt, nave.mass])
+	var ejected: Array = nave.separar_etapa_actual()
+	_check(ejected.size() >= 1 and ejected[0] is RigidBody3D, "separar_etapa_actual() debe desprender escombros físicos RigidBody3D")
+	_check(int(rt_gs.telemetria.get("etapa_actual", 1)) == 2, "separar_etapa_actual() debe avanzar etapa_actual de 1 a 2")
+	host.queue_free()
+	await process_frame
+
+	if owns_gs:
+		gs.free()
 	if _failures > 0:
 		print("TEST_STAGING_DELTAV_FAILED: %d" % _failures)
 		quit(1)

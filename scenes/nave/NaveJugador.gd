@@ -6,6 +6,7 @@ extends RigidBody3D
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const RocketSolverScript := preload("res://core/RocketSolver.gd")
 
 const GRID_SPACING: float = 0.9
 const CAM_SIDE_OFFSET := Vector3(0.0, 0.8, 17.5)
@@ -38,6 +39,15 @@ var _cam_look_offset: Vector3 = Vector3(0.0, 0.4, 0.0)
 var _rng := RandomNumberGenerator.new()
 
 
+var _part_nodes: Dictionary = {} # Vector2i -> {"item": Dict, "visual": Node3D, "col": CollisionShape3D}
+var _masa_seca_activa: float = 400.0
+var _masa_comb_inicial_activa: float = 0.0
+var _com_seco_ponderado: Vector2 = Vector2.ZERO
+var _com_comb_ponderado: Vector2 = Vector2.ZERO
+var _extra_masa: float = 0.0
+var _extra_com: Vector2 = Vector2.ZERO
+
+
 func _ready() -> void:
 	_rng.randomize()
 	if not is_in_group("jugador"):
@@ -47,8 +57,12 @@ func _ready() -> void:
 	axis_lock_angular_x = true
 	axis_lock_angular_y = true
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+	angular_damp = 0.0
 	contact_monitor = true
-	max_contacts_reported = 4
+	max_contacts_reported = 6
 
 	var cfg: Dictionary = GameState.obtener_config_mision_actual()
 	var g: float = float(cfg.get("gravedad", 0.0))
@@ -72,39 +86,241 @@ func _ready() -> void:
 func _construir_nave_desde_gamestate() -> void:
 	for child in piezas_visuales.get_children():
 		child.queue_free()
+	_part_nodes.clear()
 
 	for child in get_children():
 		if child is CollisionShape3D:
 			child.queue_free()
 
-	var stats: Dictionary = GameState.calcular_estadisticas_nave()
-	_masa_base_nave = maxf(200.0, float(stats.get("masa_total", 1000.0)))
-	_com_base_nave = stats.get("centro_masa_offset", Vector2.ZERO)
-
-	mass = _masa_base_nave
-	center_of_mass = Vector3(_com_base_nave.x * GRID_SPACING, _com_base_nave.y * GRID_SPACING, 0.0)
+	var min_xy := Vector2(INF, INF)
+	var max_xy := Vector2(-INF, -INF)
 
 	for item in GameState.piezas_instaladas:
-		var id_pieza: String = str(item.get("id_pieza", ""))
+		var id_pieza: String = GameState.resolver_id_pieza(str(item.get("id_pieza", "")))
 		if id_pieza == "":
 			continue
 		var grid_pos: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		var rot_deg: int = int(item.get("rot_deg", 0))
 		var local_pos := Vector3(grid_pos.x * GRID_SPACING, grid_pos.y * GRID_SPACING, 0.0)
+		min_xy = Vector2(minf(min_xy.x, local_pos.x), minf(min_xy.y, local_pos.y))
+		max_xy = Vector2(maxf(max_xy.x, local_pos.x), maxf(max_xy.y, local_pos.y))
 
-		var visual: Node3D = PartMeshFactoryScript.create_part_visual(id_pieza)
+		var visual: Node3D = PartMeshFactoryScript.create_part_visual_oriented(id_pieza, rot_deg)
 		visual.position = local_pos
 		piezas_visuales.add_child(visual)
 
 		var col := CollisionShape3D.new()
 		col.name = "Col_%s_%d_%d" % [id_pieza, grid_pos.x, grid_pos.y]
 		var box := BoxShape3D.new()
-		box.size = Vector3(0.74, 0.74, 0.74)
+		box.size = Vector3(0.76, 0.76, 0.76)
 		col.shape = box
 		col.position = local_pos
 		add_child(col)
 
+		_part_nodes[grid_pos] = {
+			"item": item.duplicate(true),
+			"visual": visual,
+			"col": col
+		}
+
 	var conectores := PartMeshFactoryScript.create_connectors(GameState.piezas_instaladas, GRID_SPACING)
+	conectores.name = "ConectoresNave"
 	piezas_visuales.add_child(conectores)
+
+	if min_xy.x < INF:
+		var span := maxf((max_xy - min_xy).length(), 2.0)
+		_cam_side_offset.z = clampf(13.5 + span * 0.9, 14.5, 30.0)
+
+	_recalcular_bases_dinamicas()
+	recalcular_masa_y_com_en_vivo(
+		float(GameState.telemetria.get("combustible", 0.0)),
+		float(GameState.telemetria.get("combustible_max", 0.0))
+	)
+
+
+func _recalcular_bases_dinamicas() -> void:
+	_masa_seca_activa = 0.0
+	_masa_comb_inicial_activa = 0.0
+	_com_seco_ponderado = Vector2.ZERO
+	_com_comb_ponderado = Vector2.ZERO
+
+	for item in GameState.piezas_instaladas:
+		var id_p := GameState.resolver_id_pieza(str(item.get("id_pieza", "")))
+		if not GameState.catalogo_piezas.has(id_p):
+			continue
+		var datos: Dictionary = GameState.catalogo_piezas[id_p]
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		var pos_v := Vector2(gp.x, gp.y)
+		var params: Dictionary = item.get("params", {})
+		var m_dry := maxf(5.0, float(datos.get("masa", 50.0)))
+		var cap := float(datos.get("capacidad_comb", 0.0))
+		var fill := clampf(float(params.get("fuel_fill", 1.0)), 0.0, 1.0)
+		var m_fuel := cap * 1.15 * fill
+
+		_masa_seca_activa += m_dry
+		_masa_comb_inicial_activa += m_fuel
+		_com_seco_ponderado += pos_v * m_dry
+		_com_comb_ponderado += pos_v * m_fuel
+
+	_masa_base_nave = maxf(100.0, _masa_seca_activa + _masa_comb_inicial_activa)
+	_com_base_nave = (_com_seco_ponderado + _com_comb_ponderado) / _masa_base_nave
+
+
+func recalcular_masa_y_com_en_vivo(comb_actual: float, comb_max: float) -> void:
+	var ratio := clampf(comb_actual / maxf(1.0, comb_max), 0.0, 1.0) if comb_max > 0.0 else 0.0
+	var m_fuel_vivo := _masa_comb_inicial_activa * ratio
+	var masa_viva := maxf(100.0, _masa_seca_activa + m_fuel_vivo + _extra_masa)
+	var com_vec := (_com_seco_ponderado + _com_comb_ponderado * ratio + _extra_com * _extra_masa) / masa_viva
+	mass = masa_viva
+	center_of_mass = Vector3(com_vec.x * GRID_SPACING, com_vec.y * GRID_SPACING, 0.0)
+	_com_base_nave = com_vec
+	GameState.telemetria["masa_viva"] = masa_viva
+	GameState.telemetria["centro_masa_vivo"] = com_vec
+
+
+func obtener_slots_activos() -> Dictionary:
+	return _part_nodes
+
+
+func separar_etapa_actual() -> Array[RigidBody3D]:
+	var activos := GameState.piezas_instaladas
+	if activos.size() <= 1:
+		return []
+
+	var min_stage := 999
+	for item in activos:
+		var st := maxi(1, int(item.get("stage", 1)))
+		if st < min_stage:
+			min_stage = st
+
+	# Si no hay más etapas separables, no hacemos nada
+	var hay_superior := false
+	for item in activos:
+		if maxi(1, int(item.get("stage", 1))) > min_stage:
+			hay_superior = true
+			break
+	if not hay_superior:
+		return []
+
+	var restantes: Array[Dictionary] = []
+	var expulsadas: Array[Dictionary] = []
+	for item in activos:
+		var st := maxi(1, int(item.get("stage", 1)))
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		if gp == Vector2i.ZERO:
+			restantes.append(item.duplicate(true))
+		elif st <= min_stage:
+			expulsadas.append(item.duplicate(true))
+		else:
+			restantes.append(item.duplicate(true))
+
+	if expulsadas.is_empty():
+		return []
+
+	# BFS safety from core: anything disconnected after decouple also drops cleanly
+	var norm_rest: Array[Dictionary] = RocketSolverScript.normalize_parts(restantes, GameState.catalogo_piezas)
+	var conn_res: Dictionary = RocketSolverScript.compute_connectivity(norm_rest, GameState.catalogo_piezas)
+	var conn_set: Dictionary = {}
+	for idx_c in conn_res.get("connected_indices", []):
+		conn_set[int(idx_c)] = true
+	var finales: Array[Dictionary] = []
+	for i in range(norm_rest.size()):
+		if conn_set.has(i):
+			finales.append(norm_rest[i])
+		else:
+			expulsadas.append(norm_rest[i])
+
+	var bodies := _eject_parts_as_debris(expulsadas, -global_transform.basis.y * 3.2)
+	GameState.piezas_instaladas = finales
+	GameState.telemetria["etapa_actual"] = min_stage + 1
+	GameState.etapa_activada.emit(min_stage + 1)
+
+	# Adjust remaining fuel proportion if decoupled tanks held fuel
+	var cap_rest: float = 0.0
+	for r2 in finales:
+		var dp: Dictionary = GameState.catalogo_piezas.get(GameState.resolver_id_pieza(str(r2.get("id_pieza", ""))), {})
+		cap_rest += float(dp.get("capacidad_comb", 0.0)) * float(r2.get("params", {}).get("fuel_fill", 1.0))
+	GameState.telemetria["combustible_max"] = cap_rest
+	GameState.telemetria["combustible"] = minf(float(GameState.telemetria.get("combustible", 0.0)), cap_rest)
+
+	_construir_nave_desde_gamestate()
+	if control_vuelo != null and control_vuelo.has_method("reconfigurar_etapas"):
+		control_vuelo.reconfigurar_etapas()
+	trigger_shake(0.28)
+	if has_node("/root/AudioFX") and get_node("/root/AudioFX").has_method("play_fx"):
+		get_node("/root/AudioFX").play_fx("stage_sep", -2.0)
+	if has_node("/root/MissionLogBus"):
+		get_node("/root/MissionLogBus").registrar("INFO", GameState.tr_es_en("Etapa %d separada (%d piezas expulsadas)." % [min_stage, expulsadas.size()], "Stage %d separated (%d parts jettisoned)." % [min_stage, expulsadas.size()]))
+	return bodies
+
+
+func desacoplar_submodulo(criterio: Callable, impulso_local: Vector3 = Vector3(0.0, 2.2, 0.0)) -> RigidBody3D:
+	var expulsadas: Array[Dictionary] = []
+	var finales: Array[Dictionary] = []
+	for item in GameState.piezas_instaladas:
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		if gp != Vector2i.ZERO and criterio.is_valid() and bool(criterio.call(item)):
+			expulsadas.append(item.duplicate(true))
+		else:
+			finales.append(item.duplicate(true))
+	if expulsadas.is_empty():
+		return null
+
+	var impulso_world := (global_transform.basis * impulso_local)
+	impulso_world.z = 0.0
+	var bodies := _eject_parts_as_debris(expulsadas, impulso_world)
+	GameState.piezas_instaladas = finales
+	_construir_nave_desde_gamestate()
+	if control_vuelo != null and control_vuelo.has_method("reconfigurar_etapas"):
+		control_vuelo.reconfigurar_etapas()
+	trigger_shake(0.20)
+	if has_node("/root/AudioFX") and get_node("/root/AudioFX").has_method("play_fx"):
+		get_node("/root/AudioFX").play_fx("stage_sep", -3.0)
+	return bodies[0] if not bodies.is_empty() else null
+
+
+func _eject_parts_as_debris(part_list: Array[Dictionary], impulse_vel: Vector3) -> Array[RigidBody3D]:
+	var created: Array[RigidBody3D] = []
+	if part_list.is_empty() or get_parent() == null:
+		return created
+
+	var rb := RigidBody3D.new()
+	rb.name = "StageDebris_%d" % Time.get_ticks_msec()
+	rb.axis_lock_linear_z = true
+	rb.axis_lock_angular_x = true
+	rb.axis_lock_angular_y = true
+	rb.gravity_scale = gravity_scale
+	rb.linear_damp = linear_damp
+	rb.angular_damp = angular_damp
+	rb.linear_velocity = linear_velocity + impulse_vel
+	rb.angular_velocity = angular_velocity + Vector3(0.0, 0.0, _rng.randf_range(-0.45, 0.45))
+
+	var total_m: float = 0.0
+	for item in part_list:
+		var id_p := GameState.resolver_id_pieza(str(item.get("id_pieza", "")))
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		var rot_d: int = int(item.get("rot_deg", 0))
+		var lp := Vector3(gp.x * GRID_SPACING, gp.y * GRID_SPACING, 0.0)
+		var datos: Dictionary = GameState.catalogo_piezas.get(id_p, {})
+		total_m += maxf(10.0, float(datos.get("masa", 60.0)))
+
+		var vis: Node3D = PartMeshFactoryScript.create_part_visual_oriented(id_p, rot_d)
+		vis.position = lp
+		rb.add_child(vis)
+
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.72, 0.72, 0.72)
+		cs.shape = box
+		cs.position = lp
+		rb.add_child(cs)
+
+	rb.mass = maxf(20.0, total_m)
+	get_parent().add_child(rb)
+	rb.global_position = global_position
+	rb.global_rotation = global_rotation
+	created.append(rb)
+	return created
 
 
 func _configurar_pluma_visual() -> void:
@@ -257,11 +473,27 @@ func set_pluma_activa(activa: bool, modo_fino: bool) -> void:
 
 func actualizar_impulsores(main_power: float, rev_power: float, left_power: float, right_power: float, modo_fino: bool) -> void:
 	set_pluma_activa(main_power > 0.05, modo_fino)
-	if pluma_principal != null and pluma_principal.visible and _pluma_main_mat != null:
-		var flicker := 0.92 + 0.14 * sin(float(Time.get_ticks_msec()) * 0.04)
-		var sc := (0.58 if modo_fino else clampf(0.75 + main_power * 0.35, 0.55, 1.15)) * flicker
-		pluma_principal.scale = Vector3(sc * 0.9, sc, sc * 0.9)
-		_pluma_main_mat.set_shader_parameter("intensity", clampf(0.9 + main_power * 0.9, 0.5, 2.0))
+	if pluma_principal != null and pluma_principal.visible:
+		var min_eng_y := -1.0
+		var eng_x := 0.0
+		var eng_count := 0
+		for item in GameState.piezas_instaladas:
+			var id_p := GameState.resolver_id_pieza(str(item.get("id_pieza", "")))
+			var dp: Dictionary = GameState.catalogo_piezas.get(id_p, {})
+			if str(dp.get("tipo", "")) == "motor" and float(dp.get("empuje", 0.0)) > 0.0:
+				var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+				var ly := gp.y * GRID_SPACING
+				if eng_count == 0 or ly < min_eng_y:
+					min_eng_y = ly
+					eng_x = gp.x * GRID_SPACING
+				eng_count += 1
+		if eng_count > 0:
+			pluma_principal.position = Vector3(eng_x, min_eng_y - 0.65, 0.0)
+		if _pluma_main_mat != null:
+			var flicker := 0.92 + 0.14 * sin(float(Time.get_ticks_msec()) * 0.04)
+			var sc := (0.58 if modo_fino else clampf(0.55 + main_power * 0.55, 0.45, 1.2)) * flicker
+			pluma_principal.scale = Vector3(sc * 0.9, sc, sc * 0.9)
+			_pluma_main_mat.set_shader_parameter("intensity", clampf(0.8 + main_power * 1.0, 0.4, 2.0))
 
 	if _pluma_rev != null:
 		_pluma_rev.visible = rev_power > 0.05
@@ -272,10 +504,12 @@ func actualizar_impulsores(main_power: float, rev_power: float, left_power: floa
 
 
 func aplicar_masa_acoplamiento(extra_masa: float, offset_local: Vector2) -> void:
-	var nueva_masa: float = maxf(200.0, _masa_base_nave + extra_masa)
-	var com_ponderado := (_com_base_nave * _masa_base_nave + offset_local * extra_masa) / nueva_masa
-	mass = nueva_masa
-	center_of_mass = Vector3(com_ponderado.x * GRID_SPACING, com_ponderado.y * GRID_SPACING, 0.0)
+	_extra_masa = extra_masa
+	_extra_com = offset_local
+	recalcular_masa_y_com_en_vivo(
+		float(GameState.telemetria.get("combustible", 0.0)),
+		float(GameState.telemetria.get("combustible_max", 0.0))
+	)
 
 
 func obtener_velocidad_vector2() -> Vector2:

@@ -13,8 +13,10 @@ gravity_scale = 0.0
 center_of_mass_mode = 1
 contact_monitor = true
 max_contacts_reported = 4
-linear_damp = 0.04
-angular_damp = 0.35
+linear_damp_mode = 1
+linear_damp = 0.0
+angular_damp_mode = 1
+angular_damp = 0.0
 script = ExtResource("1_nave")
 
 [node name="PiezasVisuales" type="Node3D" parent="."]

@@ -1,29 +1,42 @@
 class_name ControlVuelo
 extends Node
 
-## Propulsion, RCS fine maneuvers, SAS angular damping, resource consumption,
-## asymmetric CoM torque, autopilot strategy interface (+ generic fallback),
-## audio/plume telemetry, and trajectory/impact predictor.
+## Physical 2.5D propulsion & flight control for Odisea Orbital:
+## - True catalog thrust (no artificial floor), multi-stage engine activation & Space separation
+## - Real r x F torque lever arms + engine gimbal deflection + physical RCS reaction torque
+## - Continuous analog throttle 0-100% (Shift/Ctrl/Z/X + analog triggers)
+## - Dynamic dry+wet mass & CoM feedback as propellant burns
+## - Physical SAS stability/prograde/retrograde/target modes (no instant velocity cheat)
+## - RK2 orbital/ballistic trajectory & impact predictor via OrbitalPhysics2D5
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const OrbitalPhysicsScript := preload("res://core/OrbitalPhysics2D5.gd")
+const RocketSolverScript := preload("res://core/RocketSolver.gd")
 
-const TRAJECTORY_POINTS: int = 20
-const TRAJECTORY_STEP_SEC: float = 0.22
-const FINE_THRUST_FACTOR: float = 0.24
-const FINE_ROT_FACTOR: float = 0.42
+const TRAJECTORY_POINTS: int = 24
+const TRAJECTORY_STEP_SEC: float = 0.25
+const FINE_THRUST_FACTOR: float = 0.42
+const FINE_ROT_FACTOR: float = 0.55
+const SAS_MODES: Array[String] = ["stability", "prograde", "retrograde", "target"]
 
 var _nave: RigidBody3D = null
-var _empuje_principal: float = 300.0
-var _empuje_rcs: float = 180.0
-var _consumo_comb_por_seg: float = 2.0
-var _consumo_energia_motor: float = 2.0
+var _empuje_principal: float = 0.0
+var _empuje_rcs: float = 120.0
+var _consumo_comb_por_seg: float = 0.8
+var _consumo_energia_motor: float = 0.5
 var _generacion_solar_por_seg: float = 0.0
 var _tiene_rcs_fino: bool = false
+var _tiene_motor_principal: bool = false
 var _com_offset: Vector2 = Vector2.ZERO
+var _motores_activos: Array[Dictionary] = []
 
 var modo_fino_activo: bool = false
 var sas_activo: bool = false
+var sas_mode: String = "stability"
+var throttle: float = 1.0
+var cruise_burn: bool = false
+
 var _sin_combustible_reportado: bool = false
 var _sin_energia_reportado: bool = false
 var _trayectoria_mesh: ImmediateMesh = null
@@ -41,51 +54,102 @@ var _comando_diferido_actual: Dictionary = {
 	"rot_r": 0.0,
 	"brake": false
 }
+var _sfx_ignicion_emitida: bool = false
+var _was_main_active: bool = false
 
 
 func configurar_propulsion(nave: RigidBody3D) -> void:
 	_nave = nave
+	throttle = clampf(float(GameState.telemetria.get("throttle", 1.0)), 0.0, 1.0)
+	if throttle <= 0.01:
+		throttle = 1.0
+	GameState.telemetria["throttle"] = throttle
+	sas_mode = str(GameState.telemetria.get("sas_mode", "stability"))
 	_leer_capacidades_de_gamestate()
 	_preparar_linea_trayectoria()
 	_preparar_reticula_impacto()
 
 
+func reconfigurar_etapas() -> void:
+	_leer_capacidades_de_gamestate()
+
+
 func _leer_capacidades_de_gamestate() -> void:
+	var min_stage := 999
+	for item in GameState.piezas_instaladas:
+		var st := maxi(1, int(item.get("stage", 1)))
+		if st < min_stage:
+			min_stage = st
+	if min_stage == 999:
+		min_stage = 1
+	var etapa_actual := maxi(min_stage, int(GameState.telemetria.get("etapa_actual", min_stage)))
+	GameState.telemetria["etapa_actual"] = etapa_actual
+
+	_motores_activos.clear()
 	var empuje_motores: float = 0.0
 	var empuje_fino_acum: float = 0.0
 	var consumo_comb: float = 0.0
+	var consumo_e_acum: float = 0.0
 	var energia_neta: float = 0.0
 	_tiene_rcs_fino = false
+	_tiene_motor_principal = false
 
 	for item in GameState.piezas_instaladas:
-		var id_pieza := str(item.get("id_pieza", ""))
+		var id_pieza := GameState.resolver_id_pieza(str(item.get("id_pieza", "")))
 		if not GameState.catalogo_piezas.has(id_pieza):
 			continue
 		var datos: Dictionary = GameState.catalogo_piezas[id_pieza]
 		var tipo := str(datos.get("tipo", ""))
 		var e_val := float(datos.get("energia", 0.0))
+		var st_part := maxi(1, int(item.get("stage", 1)))
 
 		if e_val > 0.0:
 			energia_neta += e_val * 0.25
 
 		if tipo == "motor":
-			empuje_motores += float(datos.get("empuje", 0.0))
-			consumo_comb += float(datos.get("consumo_comb", 2.0))
-			if e_val < 0.0:
-				_consumo_energia_motor += absf(e_val) * 0.25
-			if bool(datos.get("es_rcs_fino", false)):
-				_tiene_rcs_fino = true
-				empuje_fino_acum += float(datos.get("empuje_fino", 90.0))
+			var emp_cat := float(datos.get("empuje", 0.0))
+			var es_fino := bool(datos.get("es_rcs_fino", false))
+			var es_rcs := es_fino or id_pieza == "bloque_rcs" or emp_cat <= 350.0
+			# Un motor de etapa superior aún no activada solo entra al llegar a su etapa,
+			# pero bloques RCS siempre están disponibles.
+			if not es_rcs and st_part > etapa_actual:
+				continue
+			var params: Dictionary = item.get("params", {})
+			var t_lim := clampf(float(params.get("thrust_limit", 1.0)), 0.1, 1.0)
+			var gimbal := clampf(float(params.get("gimbal_deg", 6.0 if not es_rcs else 0.0)), 0.0, 20.0)
+			var force_n := emp_cat * RocketSolverScript.ENGINE_FORCE_SCALE * t_lim
+			var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+			var rot_deg := int(item.get("rot_deg", 0))
 
-	var masa_ref: float = _nave.mass if _nave != null else 1200.0
-	var gravedad: float = float(GameState.obtener_config_mision_actual().get("gravedad", 0.0))
-	if gravedad > 0.0:
-		_empuje_principal = maxf(600.0, empuje_motores * 4.8)
-		_empuje_rcs = maxf(masa_ref * 1.45, empuje_motores * 1.6)
-	else:
-		_empuje_principal = maxf(masa_ref * 2.8, empuje_motores * 2.5)
-		_empuje_rcs = maxf(masa_ref * 2.2, empuje_fino_acum * 4.5 if _tiene_rcs_fino else empuje_motores * 1.1)
-	_consumo_comb_por_seg = maxf(0.8, consumo_comb * 0.35)
+			_motores_activos.append({
+				"id_pieza": id_pieza,
+				"grid_pos": gp,
+				"rot_deg": rot_deg,
+				"stage": st_part,
+				"force_n": force_n,
+				"gimbal_deg": gimbal,
+				"consumo_comb": float(datos.get("consumo_comb", 1.2)),
+				"es_rcs": es_rcs,
+				"es_rcs_fino": es_fino
+			})
+
+			if es_rcs:
+				empuje_fino_acum += force_n
+				if es_fino:
+					_tiene_rcs_fino = true
+			else:
+				_tiene_motor_principal = true
+				empuje_motores += force_n
+
+			consumo_comb += float(datos.get("consumo_comb", 1.5)) * t_lim
+			if e_val < 0.0:
+				consumo_e_acum += absf(e_val) * 0.25
+
+	# Sin pisos mágicos de empuje: respetamos los Newtons reales de RocketSolver
+	_empuje_principal = empuje_motores if _tiene_motor_principal else empuje_fino_acum
+	_empuje_rcs = empuje_fino_acum * 1.15 if empuje_fino_acum > 0.0 else empuje_motores * 0.28
+	_consumo_comb_por_seg = maxf(0.15, consumo_comb * 0.35)
+	_consumo_energia_motor = maxf(0.2, consumo_e_acum)
 	_generacion_solar_por_seg = energia_neta
 	_com_offset = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)
 
@@ -177,6 +241,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			"info"
 		)
 		GameState.stats_actualizados.emit()
+		return
+
+	# Space (action_primary) separa etapa en vuelo real (sin freno mágico de velocidad)
+	if event.is_action_pressed("action_primary"):
+		if _nave != null and _nave.has_method("separar_etapa_actual"):
+			var debr: Array = _nave.separar_etapa_actual()
+			if not debr.is_empty():
+				get_viewport().set_input_as_handled()
+				return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ke := event as InputEventKey
+		if ke.keycode == KEY_V:
+			var idx := (SAS_MODES.find(sas_mode) + 1) % SAS_MODES.size()
+			sas_mode = SAS_MODES[idx]
+			GameState.telemetria["sas_mode"] = sas_mode
+			if not sas_activo:
+				sas_activo = true
+				GameState.telemetria["sas_activo"] = true
+			AudioFX.play_ui("click")
+			GameState.emitir_alerta("SAS: %s" % sas_mode.to_upper(), "info")
+			GameState.stats_actualizados.emit()
+			get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_X:
+			throttle = 0.0
+			cruise_burn = false
+			GameState.telemetria["throttle"] = throttle
+			GameState.stats_actualizados.emit()
+		elif ke.keycode == KEY_BRACKETLEFT:
+			throttle = clampf(throttle - 0.15, 0.0, 1.0)
+			GameState.telemetria["throttle"] = throttle
+		elif ke.keycode == KEY_BRACKETRIGHT:
+			throttle = clampf(throttle + 0.15, 0.0, 1.0)
+			GameState.telemetria["throttle"] = throttle
 
 
 static func calcular_autopiloto_velocidad(nave: RigidBody3D, vel_deseada: Vector2, rot_objetivo_z: float = 0.0, fine: bool = false, usar_freno: bool = false, comp_gravedad: float = 0.0) -> Dictionary:
@@ -195,8 +293,8 @@ static func calcular_autopiloto_velocidad(nave: RigidBody3D, vel_deseada: Vector
 	var local_right_3d := nave.global_transform.basis.x
 	var local_right := Vector2(local_right_3d.x, local_right_3d.y).normalized()
 
-	var gain_main: float = 0.72 if fine else 0.95
-	var gain_rcs: float = 0.95 if fine else 1.25
+	var gain_main: float = 0.85 if fine else 1.25
+	var gain_rcs: float = 1.05 if fine else 1.45
 	var proj_up := dv.dot(local_up)
 	var proj_right := dv.dot(local_right)
 
@@ -224,21 +322,68 @@ func _calcular_comando_autopiloto_generico(_delta: float) -> Dictionary:
 	return calcular_autopiloto_velocidad(_nave, target_vel, 0.0, false, _nave.linear_velocity.length() > 3.5, comp_g)
 
 
+func _actualizar_throttle_continuo(delta: float) -> void:
+	if Input.is_key_pressed(KEY_SHIFT):
+		throttle = clampf(throttle + delta * 0.65, 0.0, 1.0)
+	elif Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_CTRL):
+		throttle = clampf(throttle - delta * 0.65, 0.0, 1.0)
+	GameState.telemetria["throttle"] = throttle
+
+
+func _obtener_angulo_sas_objetivo() -> float:
+	if _nave == null:
+		return 0.0
+	match sas_mode:
+		"prograde":
+			var v := Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
+			if v.length() > 0.2:
+				return atan2(v.y, v.x) - PI * 0.5
+		"retrograde":
+			var v2 := Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
+			if v2.length() > 0.2:
+				return atan2(-v2.y, -v2.x) - PI * 0.5
+		"target":
+			var tpos: Vector2 = GameState.telemetria.get("target_pos", Vector2.ZERO)
+			var delta_t := tpos - Vector2(_nave.global_position.x, _nave.global_position.y)
+			if delta_t.length() > 0.2:
+				return atan2(delta_t.y, delta_t.x) - PI * 0.5
+	return _nave.rotation.z
+
+
 func _physics_process(delta: float) -> void:
 	if _nave == null:
 		return
 
-	GameState.telemetria["tiempo_mision_seg"] = float(GameState.telemetria.get("tiempo_mision_seg", 0.0)) + delta
+	var t_mision := float(GameState.telemetria.get("tiempo_mision_seg", 0.0)) + delta
+	GameState.telemetria["tiempo_mision_seg"] = t_mision
 	sas_activo = bool(GameState.telemetria.get("sas_activo", sas_activo))
+	_actualizar_throttle_continuo(delta)
 
 	var energia_actual: float = float(GameState.telemetria.get("energia", 0.0))
 	var energia_max: float = float(GameState.telemetria.get("energia_max", 100.0))
 	var iluminacion: float = clampf(float(GameState.telemetria.get("iluminacion_solar", 1.0)), 0.0, 1.0)
+	var factor_salud_paneles: float = _factor_salud_tipo("energia")
 	if _generacion_solar_por_seg > 0.0 and iluminacion > 0.0 and energia_actual < energia_max:
-		energia_actual = minf(energia_max, energia_actual + _generacion_solar_por_seg * iluminacion * delta)
+		energia_actual = minf(energia_max, energia_actual + _generacion_solar_por_seg * factor_salud_paneles * iluminacion * delta)
 		GameState.telemetria["energia"] = energia_actual
 
 	var comb_actual: float = float(GameState.telemetria.get("combustible", 0.0))
+	var comb_max: float = float(GameState.telemetria.get("combustible_max", 0.0))
+
+	# Arrastre aerodinámico físico (si existe atmósfera) + presión dinámica q
+	var rho := float(GameState.telemetria.get("densidad_atmosferica", 0.0))
+	if rho > 0.0:
+		var vel_air := Vector3(_nave.linear_velocity.x, _nave.linear_velocity.y, 0.0)
+		var spd := vel_air.length()
+		var q_dyn := 0.5 * rho * spd * spd
+		GameState.telemetria["presion_dinamica_q"] = q_dyn
+		if spd > 0.05:
+			var drag_area := float(GameState.telemetria.get("cd_area_efectivo", 2.2))
+			var drag_force := -vel_air.normalized() * (q_dyn * drag_area)
+			_nave.apply_central_force(drag_force)
+			_nave.apply_torque(Vector3(0.0, 0.0, -_nave.angular_velocity.z * rho * 35.0))
+	else:
+		GameState.telemetria["presion_dinamica_q"] = 0.0
 
 	var raw_main := 0.0
 	var raw_rev := 0.0
@@ -249,6 +394,9 @@ func _physics_process(delta: float) -> void:
 	var raw_braking := false
 
 	if GameState.es_modo_automatico():
+		var auto_t := float(GameState.telemetria.get("autopiloto_tiempo", 0.0)) + delta
+		GameState.telemetria["autopiloto_tiempo"] = auto_t
+		GameState.telemetria["autopiloto_ratio"] = clampf(auto_t / maxf(0.1, t_mision), 0.0, 1.0)
 		var mision_node := _nave.get_parent()
 		var cmd: Dictionary = {}
 		if mision_node != null and mision_node.has_method("obtener_comando_autopiloto"):
@@ -267,13 +415,13 @@ func _physics_process(delta: float) -> void:
 			modo_fino_activo = auto_fine
 			GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 	else:
-		raw_main = Input.get_action_strength("thrust_main")
+		GameState.telemetria["autopiloto_ratio"] = clampf(float(GameState.telemetria.get("autopiloto_tiempo", 0.0)) / maxf(0.1, t_mision), 0.0, 1.0)
+		raw_main = Input.get_action_strength("thrust_main") * throttle
 		raw_rev = Input.get_action_strength("thrust_reverse")
 		raw_left = Input.get_action_strength("rcs_left")
 		raw_right = Input.get_action_strength("rcs_right")
 		raw_rot_l = Input.get_action_strength("rotate_left")
 		raw_rot_r = Input.get_action_strength("rotate_right")
-		raw_braking = Input.is_action_pressed("action_primary")
 
 	var in_main := raw_main
 	var in_rev := raw_rev
@@ -314,7 +462,7 @@ func _physics_process(delta: float) -> void:
 		GameState.marte_progreso["comandos_en_cola"] = pendientes_activos
 		GameState.marte_progreso["latencia_seg"] = _latencia_entrada_seg
 
-	var hay_demanda_empuje: bool = (in_main > 0.05 or in_rev > 0.05 or in_left > 0.05 or in_right > 0.05 or in_rot_l > 0.05 or in_rot_r > 0.05 or (braking and _nave.linear_velocity.length() > 0.02))
+	var hay_demanda_empuje: bool = (in_main > 0.03 or in_rev > 0.03 or in_left > 0.03 or in_right > 0.03 or in_rot_l > 0.03 or in_rot_r > 0.03 or (braking and GameState.es_modo_automatico() and _nave.linear_velocity.length() > 0.05))
 
 	var escala_empuje: float = 1.0
 	var escala_rot: float = 1.0
@@ -337,11 +485,16 @@ func _physics_process(delta: float) -> void:
 			GameState.emitir_alerta(GameState.tr_ui("flight_no_bat_al"), "danger")
 			GameState.registrar_decision(GameState.tr_ui("flight_no_bat_dec"))
 
-	# SAS angular stabilizer when user enabled SAS in manual mode and is not commanding rotation
-	if sas_activo and not GameState.es_modo_automatico() and energia_actual > 0.0 and absf(in_rot_l - in_rot_r) <= 0.05 and absf(_nave.angular_velocity.z) > 0.02:
-		_nave.angular_velocity.z = lerpf(_nave.angular_velocity.z, 0.0, clampf(delta * 3.8, 0.0, 1.0))
-		energia_actual = maxf(0.0, energia_actual - 0.35 * delta)
-		GameState.telemetria["energia"] = energia_actual
+	# Estabilizador SAS físico mediante torque real de RCS/ruedas de reacción (sin lerpf tramposo)
+	if sas_activo and not GameState.es_modo_automatico() and energia_actual > 0.0 and absf(in_rot_l - in_rot_r) <= 0.05:
+		var target_rot := _obtener_angulo_sas_objetivo()
+		var err_rot := wrapf(target_rot - _nave.rotation.z, -PI, PI) if sas_mode != "stability" else 0.0
+		var cmd_sas := clampf(err_rot * 2.2 - _nave.angular_velocity.z * 2.8, -1.0, 1.0)
+		if absf(cmd_sas) > 0.015:
+			var max_sas_torque := maxf(680.0, _nave.mass * 1.45)
+			_nave.apply_torque(Vector3(0.0, 0.0, cmd_sas * max_sas_torque))
+			energia_actual = maxf(0.0, energia_actual - (0.35 + absf(cmd_sas) * 0.45) * delta)
+			GameState.telemetria["energia"] = energia_actual
 
 	var empujando_principal: bool = false
 	var rcs_level: float = 0.0
@@ -354,49 +507,54 @@ func _physics_process(delta: float) -> void:
 		local_right.z = 0.0
 		local_right = local_right.normalized()
 
-		var fuerza_total := Vector3.ZERO
-		if in_main > 0.05:
-			fuerza_total += local_up * (_empuje_principal * escala_empuje * in_main)
+		var rot_input := in_rot_l - in_rot_r
+		var fuerza_rcs_net := Vector3.ZERO
+		if in_main > 0.03:
 			empujando_principal = true
-		if in_rev > 0.05:
-			fuerza_total -= local_up * (_empuje_rcs * escala_empuje * in_rev)
+			_aplicar_fuerza_motores_principales(in_main * escala_empuje, rot_input, local_up, local_right)
+		if in_rev > 0.03:
+			fuerza_rcs_net -= local_up * (_empuje_rcs * escala_empuje * in_rev)
 			rcs_level = maxf(rcs_level, in_rev)
-		if in_right > 0.05:
-			fuerza_total += local_right * (_empuje_rcs * escala_empuje * in_right)
+		if in_right > 0.03:
+			fuerza_rcs_net += local_right * (_empuje_rcs * escala_empuje * in_right)
 			rcs_level = maxf(rcs_level, in_right)
-		if in_left > 0.05:
-			fuerza_total -= local_right * (_empuje_rcs * escala_empuje * in_left)
+		if in_left > 0.03:
+			fuerza_rcs_net -= local_right * (_empuje_rcs * escala_empuje * in_left)
 			rcs_level = maxf(rcs_level, in_left)
 
-		if braking:
-			var vel := Vector3(_nave.linear_velocity.x, _nave.linear_velocity.y, 0.0)
-			if vel.length() > 0.01:
-				fuerza_total += -vel.normalized() * minf(_empuje_rcs * 1.4, vel.length() * _nave.mass * 3.0)
-				rcs_level = maxf(rcs_level, 0.7)
-			_nave.angular_velocity.z = lerpf(_nave.angular_velocity.z, 0.0, clampf(delta * 4.5, 0.0, 1.0))
+		# En modo automático (y solo ahí), "brake" traduce a propulsores físicos reales opuestos a velocidad
+		if braking and GameState.es_modo_automatico():
+			var vel2 := Vector3(_nave.linear_velocity.x, _nave.linear_velocity.y, 0.0)
+			if vel2.length() > 0.02:
+				fuerza_rcs_net += -vel2.normalized() * minf(_empuje_rcs * 1.25, vel2.length() * _nave.mass * 1.8)
+				rcs_level = maxf(rcs_level, 0.65)
+				_nave.apply_torque(Vector3(0.0, 0.0, -_nave.angular_velocity.z * _nave.mass * 1.1))
 
-		if fuerza_total.length() > 0.0:
-			_nave.apply_central_force(fuerza_total)
+		if fuerza_rcs_net.length() > 0.0:
+			_nave.apply_central_force(fuerza_rcs_net)
 
-		if absf(_com_offset.x) > 0.05 and absf(in_main - in_rev) > 0.05:
-			var torque_asimetria: float = -_com_offset.x * (_empuje_principal * escala_empuje) * (in_main - in_rev) * 0.65
-			_nave.apply_torque(Vector3(0.0, 0.0, torque_asimetria))
-
-		var rot_input := in_rot_l - in_rot_r
-		if absf(rot_input) > 0.05:
-			var torque_rcs := rot_input * (_nave.mass * 1.35 * escala_rot)
+		if absf(rot_input) > 0.03:
+			var torque_rcs := rot_input * (_nave.mass * 1.45 * escala_rot)
 			_nave.apply_torque(Vector3(0.0, 0.0, torque_rcs))
 			rcs_level = maxf(rcs_level, absf(rot_input) * 0.6)
 
-		var factor_consumo := 0.35 if modo_fino_activo else 1.0
+		var factor_consumo := (0.35 if modo_fino_activo else 1.0) * maxf(0.15, maxf(in_main, maxf(in_rev, maxf(in_left, in_right))))
 		comb_actual = maxf(0.0, comb_actual - _consumo_comb_por_seg * factor_consumo * delta)
 		GameState.telemetria["combustible"] = comb_actual
+		if _nave.has_method("recalcular_masa_y_com_en_vivo"):
+			_nave.recalcular_masa_y_com_en_vivo(comb_actual, comb_max)
 
-		var gasto_energia := (1.2 + _consumo_energia_motor) * factor_consumo * delta
+		var gasto_energia := (0.6 + _consumo_energia_motor) * factor_consumo * delta
 		energia_actual = maxf(0.0, energia_actual - gasto_energia)
 		GameState.telemetria["energia"] = energia_actual
 
 	var main_strength := (in_main if (empujando_principal and puede_propulsar) else 0.0)
+	if main_strength > 0.05 and not _was_main_active:
+		_emitir_sfx_motor("ignition", -3.0)
+	elif main_strength <= 0.05 and _was_main_active:
+		_emitir_sfx_motor("shutdown", -5.0)
+	_was_main_active = main_strength > 0.05
+
 	if _nave.has_method("actualizar_impulsores"):
 		_nave.actualizar_impulsores(main_strength, in_rev if puede_propulsar else 0.0, in_left if puede_propulsar else 0.0, in_right if puede_propulsar else 0.0, modo_fino_activo)
 	elif _nave.has_method("set_pluma_activa"):
@@ -408,6 +566,53 @@ func _physics_process(delta: float) -> void:
 
 	GameState.telemetria["velocidad"] = Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
 	_actualizar_linea_trayectoria()
+
+
+func _aplicar_fuerza_motores_principales(thrust_scale: float, rot_input: float, local_up: Vector3, local_right: Vector3) -> void:
+	var aplico_especifico := false
+	var salud_mgr := get_node_or_null("/root/ComponentHealthManager")
+	var com_world_offset: Vector3 = _nave.global_transform.basis * _nave.center_of_mass
+
+	for m in _motores_activos:
+		var es_rcs := bool(m.get("es_rcs", false))
+		if es_rcs and _tiene_motor_principal:
+			continue
+		aplico_especifico = true
+		var gp: Vector2i = m.get("grid_pos", Vector2i.ZERO)
+		var wear := 1.0
+		if salud_mgr != null and salud_mgr.has_method("obtener_factor_rendimiento_slot"):
+			wear = float(salud_mgr.obtener_factor_rendimiento_slot(gp))
+		var id_p := str(m.get("id_pieza", ""))
+		var rot_rad := deg_to_rad(float(m.get("rot_deg", 0)))
+		var dir_local := Vector2(0.0, 1.0) if (es_rcs and id_p == "bloque_rcs") else Vector2(-sin(rot_rad), cos(rot_rad))
+		var dir_world := (local_right * dir_local.x + local_up * dir_local.y).normalized()
+		# Gimbal deflection
+		var gimbal_rad := deg_to_rad(float(m.get("gimbal_deg", 6.0))) * (-rot_input)
+		if absf(gimbal_rad) > 0.001:
+			var perp := Vector3(-dir_world.y, dir_world.x, 0.0)
+			dir_world = (dir_world * cos(gimbal_rad) + perp * sin(gimbal_rad)).normalized()
+
+		var force_vec := dir_world * (float(m.get("force_n", 0.0)) * thrust_scale * wear)
+		var pos_local := Vector3(gp.x * 0.9, gp.y * 0.9, 0.0)
+		var offset_rel := (_nave.global_transform.basis * pos_local) - com_world_offset
+		offset_rel.z = 0.0
+		_nave.apply_force(force_vec, offset_rel)
+
+	if not aplico_especifico and _empuje_principal > 0.0:
+		_nave.apply_central_force(local_up * (_empuje_principal * thrust_scale))
+
+
+func _factor_salud_tipo(tipo: String) -> float:
+	var mgr := get_node_or_null("/root/ComponentHealthManager")
+	if mgr != null and mgr.has_method("obtener_factor_salud_tipo"):
+		return float(mgr.obtener_factor_salud_tipo(tipo))
+	return 1.0
+
+
+func _emitir_sfx_motor(cue: String, vol_db: float) -> void:
+	var afx := get_node_or_null("/root/AudioFX")
+	if afx != null and afx.has_method("play_fx"):
+		afx.play_fx(cue, vol_db)
 
 
 func _actualizar_linea_trayectoria() -> void:
@@ -430,31 +635,38 @@ func _actualizar_linea_trayectoria() -> void:
 		return
 
 	_trayectoria_node.global_rotation = Vector3.ZERO
-	_trayectoria_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 	var grav_y := -float(GameState.obtener_config_mision_actual().get("gravedad", 0.0)) * _nave.gravity_scale
-	var hit_ground := false
-	var impact_local := Vector3.ZERO
-	var prev_p := Vector3.ZERO
-	for i in range(TRAJECTORY_POINTS):
-		var t := float(i) * TRAJECTORY_STEP_SEC
-		var p := Vector3(
-			vel.x * t,
-			vel.y * t + 0.5 * grav_y * t * t,
-			0.0
-		)
-		_trayectoria_mesh.surface_add_vertex(p)
-		if not hit_ground and grav_y < -0.1 and (_nave.global_position.y + p.y) <= 0.15 and i > 0:
-			hit_ground = true
-			var dy := p.y - prev_p.y
-			var frac := clampf((0.15 - (_nave.global_position.y + prev_p.y)) / dy, 0.0, 1.0) if absf(dy) > 0.001 else 1.0
-			impact_local = prev_p.lerp(p, frac)
-		prev_p = p
-	_trayectoria_mesh.surface_end()
+	var mision_node := _nave.get_parent()
+	var custom_accel := Callable()
+	if mision_node != null and mision_node.has_method("obtener_aceleracion_orbital"):
+		custom_accel = Callable(mision_node, "obtener_aceleracion_orbital")
+
+	var accel_fn := func(_p: Vector2, v: Vector2) -> Vector2:
+		if custom_accel.is_valid():
+			return custom_accel.call(_p)
+		var rho := float(GameState.telemetria.get("densidad_atmosferica", 0.0))
+		var a := Vector2(0.0, grav_y)
+		if rho > 0.0 and v.length() > 0.05:
+			var q := 0.5 * rho * v.length_squared()
+			var cd_a := float(GameState.telemetria.get("cd_area_efectivo", 2.2))
+			a += -v.normalized() * (q * cd_a / maxf(10.0, _nave.mass))
+		return a
+
+	var check_ground := grav_y < -0.1 and not custom_accel.is_valid()
+	var pred: Dictionary = OrbitalPhysicsScript.predict_trajectory(
+		_nave.global_position, vel, TRAJECTORY_POINTS, TRAJECTORY_STEP_SEC, accel_fn, 0.15, check_ground
+	)
+	var pts: PackedVector3Array = pred.get("points", PackedVector3Array())
+	if pts.size() >= 2:
+		_trayectoria_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
+		for pt in pts:
+			_trayectoria_mesh.surface_add_vertex(pt - _nave.global_position)
+		_trayectoria_mesh.surface_end()
 
 	if _reticle_node != null:
 		_reticle_node.global_rotation = Vector3.ZERO
-		if hit_ground:
+		if bool(pred.get("hit_ground", false)):
 			_reticle_node.visible = true
-			_reticle_node.position = _nave.to_local(_nave.global_position + impact_local)
+			_reticle_node.position = _nave.to_local(pred.get("impact_world", Vector3.ZERO))
 		else:
 			_reticle_node.visible = false
