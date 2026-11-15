@@ -57,9 +57,11 @@ const MISIONES_CONFIG: Dictionary = {
 		"presupuesto_max": 13500,
 		"masa_maxima": 3000.0,
 		"gravedad": 3.71,
-		"descripcion": "Entrada atmosférica con paracaídas y latencia de comunicaciones de 1.5 s.",
-		"escena": "",
-		"habilitada": false
+		"velocidad_aterrizaje_max": 5.0,
+		"latencia_base": 1.5,
+		"descripcion": "Entrada atmosférica con paracaídas supersónico, escudo térmico y latencia de comunicaciones de 1.5 s (reducida con Computadora de Vuelo).",
+		"escena": "res://scenes/misiones/MisionMarte.tscn",
+		"habilitada": true
 	},
 	"iss": {
 		"numero": 5,
@@ -82,7 +84,7 @@ var presupuesto_max: int = 10000
 var masa_maxima: float = 2500.0
 
 # Catálogo base de piezas
-# Tipos: "nucleo", "motor", "tanque", "panel_solar", "bateria", "escudo_termico", "antena", "sensor", "paracaidas", "repetidor", "modulo_iss"
+# Tipos: "nucleo", "motor", "tanque", "panel_solar", "bateria", "escudo_termico", "radiador", "antena", "sensor", "paracaidas", "avionica", "repetidor", "modulo_iss", "aterrizaje"
 var catalogo_piezas: Dictionary = {
 	"nucleo_comando": {
 		"nombre": "Núcleo de Comando",
@@ -237,6 +239,27 @@ var catalogo_piezas: Dictionary = {
 		"energia": -5.0,
 		"ciencia": 0,
 		"descripcion": "Aletas disipadoras que expulsan calor extremo hacia el espacio profundo."
+	},
+	"paracaidas_supersonico": {
+		"nombre": "Paracaídas Supersónico",
+		"tipo": "paracaidas",
+		"costo": 1400,
+		"masa": 160.0,
+		"frenado_aero": 18.0,
+		"energia": 0.0,
+		"ciencia": 15,
+		"descripcion": "Canopia de entrada atmosférica que frena drásticamente el descenso en Marte al desplegarse ([P])."
+	},
+	"computadora_vuelo": {
+		"nombre": "Computadora de Vuelo",
+		"tipo": "avionica",
+		"costo": 2000,
+		"masa": 120.0,
+		"reduccion_lag": 1.0,
+		"estabilizacion": 0.55,
+		"energia": -8.0,
+		"ciencia": 25,
+		"descripcion": "Aviónica predictiva autónoma que reduce el Input Lag Tierra-Marte de 1.5 s a 0.5 s y atenúa turbulencias."
 	}
 }
 
@@ -309,6 +332,22 @@ var sol_progreso: Dictionary = {
 	"temp_pico": 20.0,
 	"distancia_sol": 30.0
 }
+var marte_progreso: Dictionary = {
+	"tiene_paracaidas": false,
+	"frenado_aero_total": 0.0,
+	"paracaidas_desplegado": false,
+	"despliegue_pendiente": false,
+	"despliegue_timer": 0.0,
+	"tiene_computadora": false,
+	"tiene_escudo": false,
+	"estabilizacion_avionica": 0.0,
+	"latencia_seg": 1.5,
+	"comandos_en_cola": 0,
+	"densidad_atm": 0.0,
+	"turbulencia_actual": 0.0,
+	"temp_pico": 20.0,
+	"aterrizado": false
+}
 
 
 func _ready() -> void:
@@ -379,6 +418,20 @@ func cargar_preset_sol() -> void:
 	])
 
 
+func cargar_preset_marte() -> void:
+	establecer_piezas([
+		{"id_pieza": "paracaidas_supersonico", "grid_pos": Vector2i(0, 1)},
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(-1, -1)},
+		{"id_pieza": "patas_aterrizaje", "grid_pos": Vector2i(1, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0)},
+		{"id_pieza": "escudo_carbono", "grid_pos": Vector2i(1, 0)},
+		{"id_pieza": "bateria_li", "grid_pos": Vector2i(-1, 1)},
+		{"id_pieza": "computadora_vuelo", "grid_pos": Vector2i(1, 1)}
+	])
+
+
 func establecer_piezas(nuevas: Array) -> void:
 	piezas_instaladas.clear()
 	for item in nuevas:
@@ -404,6 +457,12 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 	var radiador_count: int = 0
 	var enfriamiento_total: float = 0.0
 	var tiene_escudo_frontal: bool = false
+	var tiene_escudo: bool = false
+	var paracaidas_count: int = 0
+	var frenado_aero_total: float = 0.0
+	var computadora_count: int = 0
+	var reduccion_lag_total: float = 0.0
+	var estabilizacion_avionica: float = 0.0
 	var tiene_espectrometro: bool = false
 	var espectrometro_lado: int = 0
 	var piezas_fragiles: int = 0
@@ -442,8 +501,16 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		elif tipo == "panel_solar":
 			piezas_fragiles += 1
 		elif tipo == "escudo_termico":
+			tiene_escudo = true
 			if grid_pos == Vector2i(0, 1):
 				tiene_escudo_frontal = true
+		elif tipo == "paracaidas":
+			paracaidas_count += 1
+			frenado_aero_total += float(datos.get("frenado_aero", 0.0))
+		elif tipo == "avionica":
+			computadora_count += 1
+			reduccion_lag_total += float(datos.get("reduccion_lag", 0.0))
+			estabilizacion_avionica = maxf(estabilizacion_avionica, float(datos.get("estabilizacion", 0.0)))
 		elif tipo == "radiador":
 			radiador_count += 1
 			enfriamiento_total += float(datos.get("enfriamiento", 0.0))
@@ -459,6 +526,12 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 	var tiene_patas: bool = patas_count > 0
 	var tiene_repetidor: bool = repetidor_count > 0
 	var tiene_radiador: bool = radiador_count > 0
+	var tiene_paracaidas: bool = paracaidas_count > 0
+	var tiene_computadora: bool = computadora_count > 0
+	var latencia_base: float = float(obtener_config_mision_actual().get("latencia_base", 0.0))
+	var latencia_entrada_seg: float = 0.0
+	if mision_actual == "marte" or latencia_base > 0.0:
+		latencia_entrada_seg = maxf(0.35, (latencia_base if latencia_base > 0.0 else 1.5) - reduccion_lag_total)
 	var grav_actual: float = float(obtener_config_mision_actual().get("gravedad", 0.0))
 	var twr_mision: float = 0.0
 	if grav_actual > 0.0 and masa_total > 0.0:
@@ -499,7 +572,15 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		"patas_count": patas_count,
 		"tiene_repetidor": tiene_repetidor,
 		"repetidor_count": repetidor_count,
+		"tiene_escudo": tiene_escudo,
 		"tiene_escudo_frontal": tiene_escudo_frontal,
+		"tiene_paracaidas": tiene_paracaidas,
+		"paracaidas_count": paracaidas_count,
+		"frenado_aero_total": frenado_aero_total,
+		"tiene_computadora": tiene_computadora,
+		"computadora_count": computadora_count,
+		"estabilizacion_avionica": estabilizacion_avionica,
+		"latencia_entrada_seg": latencia_entrada_seg,
 		"tiene_radiador": tiene_radiador,
 		"radiador_count": radiador_count,
 		"enfriamiento_total": enfriamiento_total,
@@ -581,6 +662,22 @@ func preparar_vuelo() -> Dictionary:
 		"temp_pico": 20.0,
 		"distancia_sol": 30.0
 	}
+	marte_progreso = {
+		"tiene_paracaidas": bool(resumen.get("tiene_paracaidas", false)),
+		"frenado_aero_total": float(resumen.get("frenado_aero_total", 0.0)),
+		"paracaidas_desplegado": false,
+		"despliegue_pendiente": false,
+		"despliegue_timer": 0.0,
+		"tiene_computadora": bool(resumen.get("tiene_computadora", false)),
+		"tiene_escudo": bool(resumen.get("tiene_escudo", false)),
+		"estabilizacion_avionica": float(resumen.get("estabilizacion_avionica", 0.0)),
+		"latencia_seg": float(resumen.get("latencia_entrada_seg", 1.5)),
+		"comandos_en_cola": 0,
+		"densidad_atm": 0.0,
+		"turbulencia_actual": 0.0,
+		"temp_pico": 20.0,
+		"aterrizado": false
+	}
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
 	if com.length() >= 0.2:
@@ -619,6 +716,22 @@ func preparar_vuelo() -> Dictionary:
 			registrar_decision("Sin Radiadores Térmicos: el calor acumulado tras girar será difícil de disipar.")
 		if int(resumen.get("piezas_fragiles", 0)) > 0:
 			registrar_decision("Advertencia solar: %d pieza(s) frágil(es) expuesta(s) incrementan la absorción térmica." % int(resumen.get("piezas_fragiles", 0)))
+
+	if mision_actual == "marte":
+		if bool(resumen.get("tiene_paracaidas", false)):
+			registrar_decision("Paracaídas Supersónico equipado: despliégalo en atmósfera marciana ([P] / ○) para frenar antes de retropropulsar.")
+		else:
+			registrar_decision("Sin Paracaídas Supersónico en Marte: dependerás únicamente del empuje de motores contra gravedad 3.71 m/s².")
+		if bool(resumen.get("tiene_computadora", false)):
+			registrar_decision("Computadora de Vuelo equipada: latencia Tierra-Marte reducida a %.1fs y estabilización activa frente a ráfagas." % float(resumen.get("latencia_entrada_seg", 0.5)))
+		else:
+			registrar_decision("Sin Computadora de Vuelo: sufrirás Input Lag completo de %.1fs en tus controles de descenso." % float(resumen.get("latencia_entrada_seg", 1.5)))
+		if bool(resumen.get("tiene_escudo", false)):
+			registrar_decision("Escudo Térmico instalado: protegerá el casco durante la fricción de entrada atmosférica.")
+		else:
+			registrar_decision("Sin Escudo Térmico: entrar rápido en la atmósfera marciana elevará la temperatura peligrosamente.")
+		if not bool(resumen.get("tiene_patas", false)):
+			registrar_decision("Sin Patas de Aterrizaje en Marte: el límite de impacto seguro baja a 2.5 m/s.")
 
 	if float(resumen["balance_energetico"]) < 0.0:
 		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))

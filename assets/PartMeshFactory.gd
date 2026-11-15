@@ -257,6 +257,51 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 				fin.material_override = make_material(Color(0.88, 0.9, 0.94), 0.65, 0.25, Color(0.9, 0.35, 0.12), 0.22)
 				root.add_child(fin)
 
+		"paracaidas_supersonico":
+			var canister := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.22
+			cyl.bottom_radius = 0.36
+			cyl.height = 0.52
+			canister.mesh = cyl
+			canister.material_override = make_material(Color(0.92, 0.42, 0.16), 0.4, 0.45)
+			root.add_child(canister)
+
+			var cap := MeshInstance3D.new()
+			var cap_cyl := CylinderMesh.new()
+			cap_cyl.top_radius = 0.08
+			cap_cyl.bottom_radius = 0.24
+			cap_cyl.height = 0.18
+			cap.mesh = cap_cyl
+			cap.position = Vector3(0.0, 0.34, 0.0)
+			cap.material_override = make_material(Color(0.96, 0.96, 0.98), 0.25, 0.55)
+			root.add_child(cap)
+
+		"computadora_vuelo":
+			var chassis := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(0.5, 0.42, 0.46)
+			chassis.mesh = box
+			chassis.material_override = make_material(Color(0.14, 0.18, 0.26), 0.72, 0.28)
+			root.add_child(chassis)
+
+			var gold_plate := MeshInstance3D.new()
+			var foil := BoxMesh.new()
+			foil.size = Vector3(0.54, 0.14, 0.48)
+			gold_plate.mesh = foil
+			gold_plate.position = Vector3(0.0, -0.06, 0.0)
+			gold_plate.material_override = make_material(Color(0.92, 0.72, 0.22), 0.85, 0.2)
+			root.add_child(gold_plate)
+
+			var led := MeshInstance3D.new()
+			var led_sphere := SphereMesh.new()
+			led_sphere.radius = 0.08
+			led_sphere.height = 0.16
+			led.mesh = led_sphere
+			led.position = Vector3(0.0, 0.14, 0.24)
+			led.material_override = make_material(Color(0.25, 0.95, 0.85), 0.1, 0.2, Color(0.2, 0.95, 0.85), 1.6)
+			root.add_child(led)
+
 		_:
 			var fallback := MeshInstance3D.new()
 			var box := BoxMesh.new()
