@@ -12,14 +12,14 @@ ambient_light_energy = 0.75
 tonemap_mode = 3
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_pedestal"]
-top_radius = 1.45
-bottom_radius = 1.8
-height = 0.24
+top_radius = 1.15
+bottom_radius = 1.42
+height = 0.22
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_ring"]
-top_radius = 1.32
-bottom_radius = 1.36
-height = 0.05
+top_radius = 1.08
+bottom_radius = 1.12
+height = 0.04
 
 [sub_resource type="SphereMesh" id="SphereMesh_com"]
 radius = 0.06
@@ -60,7 +60,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 6.2)
 fov = 50.0
 
 [node name="Pedestal" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.15, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.88, 0)
 
 [node name="PlataformaBase" type="MeshInstance3D" parent="Pedestal"]
 mesh = SubResource("CylinderMesh_pedestal")
@@ -78,8 +78,8 @@ mesh = SubResource("SphereMesh_com")
 material_override = SubResource("StandardMaterial3D_com")
 
 [node name="CoMLabel" type="Label3D" parent="CoMMarker"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.52, 0.58)
-pixel_size = 0.004
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.55, 0.28, 0.62)
+pixel_size = 0.0042
 billboard = 1
 no_depth_test = true
 render_priority = 11

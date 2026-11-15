@@ -12,8 +12,8 @@ const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const GRID_SPACING: float = 0.9
-const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, 0.05, 6.2)
-const CAM_TARGET: Vector3 = Vector3(0.0, -0.05, 0.0)
+const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, -0.05, 6.75)
+const CAM_TARGET: Vector3 = Vector3(0.0, -0.20, 0.0)
 
 const SLOTS_DEFINICION: Array[Dictionary] = [
 	{"pos": Vector2i(0, 0), "key": "core", "nombre": "Núcleo", "corto": "NÚC", "principal": true},
@@ -75,19 +75,32 @@ func _mejorar_entorno_hangar() -> void:
 
 	var plat := get_node_or_null("Pedestal/PlataformaBase") as MeshInstance3D
 	if plat != null:
-		plat.material_override = VisualFX.make_titanium_material(Color(0.14, 0.18, 0.26))
+		plat.material_override = VisualFX.make_titanium_material(Color(0.18, 0.22, 0.30))
 	var ring := get_node_or_null("Pedestal/AnilloLuz") as MeshInstance3D
 	if ring != null:
 		var torus := TorusMesh.new()
-		torus.inner_radius = 1.40
-		torus.outer_radius = 1.48
+		torus.inner_radius = 1.06
+		torus.outer_radius = 1.12
 		torus.rings = 32
 		torus.ring_segments = 12
 		ring.mesh = torus
 		ring.position.y = 0.11
 		ring.material_override = VisualFX.make_textured_pbr(
-			Color(0.22, 0.68, 0.95), 0.25, 0.30, Color(0.16, 0.66, 0.96), 0.95, "hangar_ring"
+			Color(0.22, 0.68, 0.95), 0.25, 0.30, Color(0.16, 0.66, 0.96), 0.72, "hangar_ring"
 		)
+	var ped := get_node_or_null("Pedestal") as Node3D
+	if ped != null:
+		var clamp_mat := VisualFX.make_titanium_material(Color(0.26, 0.32, 0.42))
+		for ang_deg in [35.0, 145.0, 215.0, 325.0]:
+			var clamp_m := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.16, 0.28, 0.10)
+			clamp_m.mesh = bm
+			var rad_ang := deg_to_rad(ang_deg)
+			clamp_m.position = Vector3(cos(rad_ang) * 1.18, 0.14, sin(rad_ang) * 1.18)
+			clamp_m.rotation.y = -rad_ang
+			clamp_m.material_override = clamp_mat
+			ped.add_child(clamp_m)
 
 
 func _crear_ghost_root() -> void:
@@ -358,6 +371,7 @@ func _actualizar_marcador_com() -> void:
 
 	if com_label != null:
 		com_label.modulate = color_com
+		com_label.position = Vector3(0.0, 1.56 - com_marker.position.y, 0.25)
 		com_label.text = "CoM (%.2f, %.2f)" % [com.x, com.y]
 
 
@@ -382,9 +396,31 @@ func _construir_marcadores_ranuras() -> void:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.albedo_color = Color(0.4, 0.55, 0.75, 0.04)
+		mat.albedo_color = Color(0.32, 0.56, 0.84, 0.08)
 		mesh_inst.material_override = mat
 		contenedor.add_child(mesh_inst)
+
+		# Corner bay guide bars so empty slots feel like structured gantry cells
+		var frame_mat := StandardMaterial3D.new()
+		frame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		frame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		frame_mat.albedo_color = Color(0.28, 0.58, 0.86, 0.32)
+		for edge_y in [-0.41, 0.41]:
+			var bar_h := MeshInstance3D.new()
+			var bh := BoxMesh.new()
+			bh.size = Vector3(0.84, 0.014, 0.014)
+			bar_h.mesh = bh
+			bar_h.position = Vector3(0.0, edge_y, 0.42)
+			bar_h.material_override = frame_mat
+			contenedor.add_child(bar_h)
+		for edge_x in [-0.41, 0.41]:
+			var bar_v := MeshInstance3D.new()
+			var bv := BoxMesh.new()
+			bv.size = Vector3(0.014, 0.84, 0.014)
+			bar_v.mesh = bv
+			bar_v.position = Vector3(edge_x, 0.0, 0.42)
+			bar_v.material_override = frame_mat
+			contenedor.add_child(bar_v)
 
 		var etiqueta := Label3D.new()
 		var slot_key := str(slot.get("key", "core"))
@@ -402,6 +438,7 @@ func _construir_marcadores_ranuras() -> void:
 			"mesh": mesh_inst,
 			"label": etiqueta,
 			"mat": mat,
+			"frame_mat": frame_mat,
 			"key": slot_key
 		}
 
@@ -425,9 +462,12 @@ func _actualizar_estilos_ranuras() -> void:
 		var info: Dictionary = _slot_visuals[pos]
 		var mat: StandardMaterial3D = info["mat"]
 		var label: Label3D = info["label"]
+		var frame_mat: StandardMaterial3D = info.get("frame_mat")
 		var esta_seleccionada: bool = (pos == slot_seleccionado)
 		var esta_hover: bool = has_slot_hover and (pos == slot_hover)
 		var esta_ocupada: bool = ocupadas.has(pos)
+		if frame_mat != null:
+			frame_mat.albedo_color.a = 0.0 if esta_ocupada else (0.58 if esta_seleccionada else 0.28)
 
 		if esta_seleccionada and not esta_ocupada:
 			mat.albedo_color = Color(0.22, 0.88, 1.0, 0.20)

@@ -13,14 +13,14 @@ const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
 
-const SOL_POS := Vector3(0.0, 16.5, 0.0)
-const ZONA_PERIHELIO := Vector3(0.0, 7.2, 0.0)
-const DIST_PERIHELIO_MAX: float = 11.5
-const RADIO_MIN_SEGURIDAD: float = 8.2
+const SOL_POS := Vector3(0.0, 10.2, 0.0)
+const ZONA_PERIHELIO := Vector3(0.0, 4.2, 0.0)
+const DIST_PERIHELIO_MAX: float = 8.8
+const RADIO_MIN_SEGURIDAD: float = 5.4
 const TEMP_ALERTA: float = 750.0
 const TEMP_CRITICA: float = 1000.0
 const TEMP_ESTABILIZACION_VICTORIA: float = 650.0
-const POSICION_INICIO_NAVE := Vector3(-7.0, 2.5, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-6.0, 0.5, 0.0)
 
 @onready var sol_estrella: MeshInstance3D = $SolEstrella
 @onready var corona_solar: MeshInstance3D = $SolEstrella/CoronaSolar
@@ -107,19 +107,31 @@ func _configurar_sol_visual() -> void:
 func _crear_campo_estrellas_y_perihelio() -> void:
 	VisualFX.create_spherical_starfield(self, 780, 155.0, 20180812, true)
 
-	# Balizas de órbita de perihelio (corona observable alrededor de Y=11.5)
+	# Balizas científicas de órbita de perihelio (toroide + collar metálico)
 	perihelion_mats.clear()
+	var frame_mat := VisualFX.make_titanium_material(Color(0.68, 0.72, 0.78))
 	for x_off in [-6.5, 0.0, 6.5]:
-		var marker := MeshInstance3D.new()
-		var orb := SphereMesh.new()
-		orb.radius = 0.22
-		orb.height = 0.44
-		marker.mesh = orb
-		marker.position = Vector3(x_off, ZONA_PERIHELIO.y, -0.5)
-		var mat := VisualFX.make_textured_pbr(Color(1.0, 0.78, 0.28), 0.25, 0.25, Color(1.0, 0.72, 0.2), 1.45)
-		marker.material_override = mat
+		var buoy := Node3D.new()
+		buoy.position = Vector3(x_off, ZONA_PERIHELIO.y, -0.5)
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.24
+		tm.outer_radius = 0.30
+		tm.rings = 18
+		tm.ring_segments = 8
+		ring.mesh = tm
+		ring.material_override = frame_mat
+		buoy.add_child(ring)
+		var core := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.18, 0.18, 0.18)
+		core.mesh = cm
+		core.rotation_degrees = Vector3(45.0, 45.0, 0.0)
+		var mat := VisualFX.make_textured_pbr(Color(1.0, 0.78, 0.30), 0.3, 0.25, Color(1.0, 0.65, 0.16), 1.35)
+		core.material_override = mat
+		buoy.add_child(core)
 		perihelion_mats.append(mat)
-		add_child(marker)
+		add_child(buoy)
 
 
 func _instanciar_jugador() -> void:
@@ -149,7 +161,7 @@ func _instanciar_jugador() -> void:
 
 	add_child(jugador)
 	if jugador.has_method("set_camera_framing"):
-		jugador.set_camera_framing(Vector3(1.5, 4.2, 24.0), Vector3(1.5, 3.8, 0.0), 54.0)
+		jugador.set_camera_framing(Vector3(1.5, 5.8, 28.5), Vector3(1.5, 5.8, 0.0), 56.0)
 
 
 func _instanciar_hud() -> void:

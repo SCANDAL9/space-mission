@@ -40,7 +40,7 @@ light_energy = 1.8
 omni_range = 130.0
 
 [node name="FobosCielo" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 22, -32)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.5, 11.0, -32)
 cast_shadow = 0
 mesh = SubResource("SphereMesh_fobos")
 

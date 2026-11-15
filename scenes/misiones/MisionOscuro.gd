@@ -145,7 +145,7 @@ func _crear_campo_estrellas() -> void:
 
 
 func _construir_terreno_y_zonas() -> void:
-	VisualFX.create_terrain_ground(
+	var terreno := VisualFX.create_terrain_ground(
 		superficie_lunar,
 		Vector3(120.0, 2.0, 12.0),
 		Color(0.18, 0.19, 0.22),
@@ -153,18 +153,24 @@ func _construir_terreno_y_zonas() -> void:
 		0.94,
 		"oscuro_regolith"
 	)
+	if terreno != null and terreno.material_override is ShaderMaterial:
+		var tmat := terreno.material_override as ShaderMaterial
+		tmat.set_shader_parameter("use_terminator", 1.0)
+		tmat.set_shader_parameter("terminator_x", TERMINADOR_X)
+		tmat.set_shader_parameter("terminator_softness", 2.8)
 
-	# Franja discreta del terminador anclada sobre el regolito (sin postes verticales en el vacío)
-	var term_strip := MeshInstance3D.new()
-	term_strip.name = "MarcadorTerminador"
-	var beam := BoxMesh.new()
-	beam.size = Vector3(0.55, 0.06, 7.5)
-	term_strip.mesh = beam
-	term_strip.position = Vector3(TERMINADOR_X, 1.03, 0.0)
-	terminator_mat = PartMeshFactoryScript.make_material(Color(0.95, 0.58, 0.2, 0.55), 0.0, 1.0, Color(1.0, 0.48, 0.16), 1.05)
-	terminator_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	term_strip.material_override = terminator_mat
-	add_child(term_strip)
+	# Pequeñas balizas topográficas sobre el suelo marcando el límite del terminador (sin tabla plana)
+	var b_mat := VisualFX.make_textured_pbr(Color(0.95, 0.62, 0.22), 0.35, 0.35, Color(1.0, 0.54, 0.16), 1.15)
+	for bz in [-2.6, 2.6]:
+		var pylon := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.08
+		pm.bottom_radius = 0.14
+		pm.height = 0.42
+		pylon.mesh = pm
+		pylon.position = Vector3(TERMINADOR_X, 1.12, bz)
+		pylon.material_override = b_mat
+		add_child(pylon)
 
 	if luz_relleno != null:
 		luz_relleno.light_energy = 0.58

@@ -77,7 +77,7 @@ func _configurar_estilo() -> void:
 		_lbl_fase_iss, _lbl_estacion_com, _lbl_temp_senal, _lbl_ciencia_casco,
 		_lbl_tiempo, _lbl_modo_fino
 	]:
-		OrbitalTheme.apply_mono(lbl, 11)
+		OrbitalTheme.apply_mono(lbl, 12)
 
 	OrbitalTheme.apply_button_variant(_btn_sas, "ghost")
 	OrbitalTheme.apply_button_variant(_btn_modo_piloto, "default")
@@ -172,7 +172,7 @@ func _refrescar_telemetria() -> void:
 			_lbl_velocidad.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 
 		var dist_zona: float = float(luna.get("distancia_zona", 0.0))
-		var dir_zona: Vector2 = luna.get("zona_direccion", Vector2.DOWN)
+		var dir_zona: Vector2 = luna.get("zona_direccion", Vector2(0.0, -1.0))
 		dir_objetivo = dir_zona
 		dist_objetivo = dist_zona
 		var flecha_zona := _flecha_para_vector(dir_zona)
@@ -180,8 +180,8 @@ func _refrescar_telemetria() -> void:
 		_lbl_distancia.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"] if dist_zona < 3.6 else OrbitalTheme.PALETTE["text_primary"])
 	elif es_sol:
 		var dist_sol: float = float(sol.get("distancia_sol", 30.0))
-		dir_objetivo = Vector2.UP
-		dist_objetivo = dist_sol
+		dir_objetivo = Vector2(0.0, 1.0) # 3D World Y-up points toward the Sun above
+		dist_objetivo = maxf(0.0, dist_sol - 10.5) # Hide offscreen arrow once Sun/perihelion is framed on screen
 		_lbl_velocidad.text = GameState.tr_es_en("VEL: %.2f | SOL %.1fm" % [rapidez, dist_sol], "VEL: %.2f | SUN %.1fm" % [rapidez, dist_sol])
 		_lbl_velocidad.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"] if dist_sol <= 20.5 else OrbitalTheme.PALETTE["text_primary"])
 

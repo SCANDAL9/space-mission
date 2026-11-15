@@ -821,7 +821,7 @@ func _actualizar_estado_mision_especial(resumen: Dictionary, modulos_iss: Array)
 	elif GameState.mision_actual == "marte":
 		_lbl_modulos_iss.visible = true
 		var para_txt := GameState.tr_es_en("Paracaídas: SÍ", "Parachute: YES") if tiene_paracaidas else GameState.tr_es_en("Paracaídas: NO", "Parachute: NO")
-		var comp_txt := "Lag %.1fs" % latencia_seg + (" (Aviónica)" if tiene_computadora else " (Base)")
+		var comp_txt := "Lag %.1fs" % latencia_seg + (GameState.tr_es_en(" (Aviónica)", " (Avionics)") if tiene_computadora else " (Base)")
 		_lbl_modulos_iss.text = "%s  |  %s" % [para_txt, comp_txt]
 		_lbl_modulos_iss.add_theme_color_override("font_color", OrbitalThemeScript.PALETTE["emerald"] if (tiene_paracaidas and tiene_computadora) else OrbitalThemeScript.PALETTE["amber"])
 	else:

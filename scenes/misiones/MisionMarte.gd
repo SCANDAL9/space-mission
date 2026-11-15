@@ -104,25 +104,10 @@ func _inicializar_gamestate() -> void:
 
 func _esculpir_fobos_visual() -> void:
 	var fobos := get_node_or_null("FobosCielo") as MeshInstance3D
-	if fobos == null or not (fobos.mesh is SphereMesh):
+	if fobos == null:
 		return
-	var arrays := (fobos.mesh as SphereMesh).surface_get_arrays(0)
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var noise := FastNoiseLite.new()
-	noise.seed = 1877
-	noise.frequency = 0.52
-	for i in range(verts.size()):
-		var v := verts[i]
-		var disp := 1.0 + 0.24 * noise.get_noise_3d(v.x, v.y, v.z)
-		verts[i] = Vector3(v.x * disp * 1.15, v.y * disp * 0.88, v.z * disp)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	var arr := ArrayMesh.new()
-	arr.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var st := SurfaceTool.new()
-	st.create_from(arr, 0)
-	st.generate_normals()
-	fobos.mesh = st.commit()
-	fobos.material_override = VisualFX.make_textured_pbr(Color(0.46, 0.36, 0.31), 0.05, 0.94, Color(0.12, 0.06, 0.04), 0.12, "phobos_regolith", 0.22, 3.0, 0.55, Vector3(2.0, 2.0, 2.0), true)
+	fobos.mesh = VisualFX.create_cratered_moonlet_mesh(2.5, 1877)
+	fobos.material_override = VisualFX.make_textured_pbr(Color(0.44, 0.35, 0.30), 0.06, 0.94, Color(0.08, 0.04, 0.03), 0.08, "phobos_regolith", 0.26, 2.6, 0.62, Vector3(2.4, 2.4, 2.4), true)
 
 
 func _crear_campo_polvo_y_estrellas() -> void:
@@ -197,37 +182,44 @@ func _crear_visual_paracaidas() -> void:
 
 	var domo := MeshInstance3D.new()
 	var cone := CylinderMesh.new()
-	cone.top_radius = 1.95
-	cone.bottom_radius = 0.65
-	cone.height = 0.92
+	cone.top_radius = 1.68
+	cone.bottom_radius = 0.62
+	cone.height = 0.72
 	domo.mesh = cone
-	domo.position = Vector3(0.0, 2.05, 0.0)
+	domo.position = Vector3(0.0, 1.56, 0.0)
 	domo.material_override = VisualFX.make_textured_pbr(Color(0.96, 0.44, 0.14), 0.1, 0.72, Color(0.45, 0.16, 0.04), 0.14, "chute_ripstop", 0.3, 1.6, 0.25, Vector3(4.0, 2.0, 4.0))
 	paracaidas_visual.add_child(domo)
 
 	var banda := MeshInstance3D.new()
 	var banda_cyl := CylinderMesh.new()
-	banda_cyl.top_radius = 2.02
-	banda_cyl.bottom_radius = 1.48
-	banda_cyl.height = 0.26
+	banda_cyl.top_radius = 1.74
+	banda_cyl.bottom_radius = 1.32
+	banda_cyl.height = 0.22
 	banda.mesh = banda_cyl
-	banda.position = Vector3(0.0, 2.34, 0.0)
+	banda.position = Vector3(0.0, 1.82, 0.0)
 	banda.material_override = VisualFX.make_ceramic_material(Color(0.96, 0.96, 0.98))
 	paracaidas_visual.add_child(banda)
 
-	var cuerda_mat := PartMeshFactoryScript.make_material(Color(0.84, 0.86, 0.9), 0.3, 0.5)
-	for cx in [-0.8, 0.8]:
-		for cz in [-0.35, 0.35]:
-			var cuerda := MeshInstance3D.new()
-			var line_cyl := CylinderMesh.new()
-			line_cyl.top_radius = 0.022
-			line_cyl.bottom_radius = 0.022
-			line_cyl.height = 1.85
-			cuerda.mesh = line_cyl
-			cuerda.position = Vector3(cx * 0.5, 0.88, cz * 0.5)
-			cuerda.rotation_degrees = Vector3(cz * 14.0, 0.0, -18.0 if cx > 0.0 else 18.0)
-			cuerda.material_override = cuerda_mat
-			paracaidas_visual.add_child(cuerda)
+	# 4 articulated risers fanned cleanly from ship slot harness to the canopy skirt
+	var cuerda_mat := PartMeshFactoryScript.make_material(Color(0.88, 0.90, 0.94), 0.3, 0.45)
+	var top_attach := Vector3(0.0, 0.02, 0.0)
+	for riser_end in [
+		Vector3(-0.76, 1.24, -0.26),
+		Vector3(-0.30, 1.24, 0.34),
+		Vector3(0.30, 1.24, -0.34),
+		Vector3(0.76, 1.24, 0.26)
+	]:
+		var delta_v: Vector3 = riser_end - top_attach
+		var cuerda := MeshInstance3D.new()
+		var line_cyl := CylinderMesh.new()
+		line_cyl.top_radius = 0.022
+		line_cyl.bottom_radius = 0.022
+		line_cyl.height = delta_v.length()
+		cuerda.mesh = line_cyl
+		cuerda.position = (top_attach + riser_end) * 0.5
+		cuerda.basis = Basis(Quaternion(Vector3.UP, delta_v.normalized()))
+		cuerda.material_override = cuerda_mat
+		paracaidas_visual.add_child(cuerda)
 
 	jugador.add_child(paracaidas_visual)
 
@@ -297,6 +289,8 @@ func _activar_paracaidas_ahora() -> void:
 		paracaidas_visual.scale = Vector3(0.15, 0.25, 0.15)
 		var tw := create_tween()
 		tw.tween_property(paracaidas_visual, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if jugador != null and jugador.has_method("set_camera_framing"):
+		jugador.set_camera_framing(Vector3(0.0, 0.9, 23.8), Vector3(0.0, 0.3, 0.0), 54.0)
 	AudioFX.play_ui("deploy")
 
 	var alt := get_altitud()

@@ -86,39 +86,53 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 				_add_mesh(root, _cyl(0.05, 0.08, 0.14, 12), mat_titanium, Vector3(0.0, dir_y, 0.0), Vector3(0.0, 0.0, 180.0 if dir_y > 0.0 else 0.0))
 
 		"tanque_std":
-			var mat_tank := VisualFX.make_ceramic_material(Color(0.92, 0.64, 0.22))
-			_add_mesh(root, _cyl(0.34, 0.34, 0.72, 22), mat_tank, Vector3.ZERO)
-			_add_mesh(root, _cyl(0.36, 0.36, 0.08, 22), mat_dark_alloy, Vector3(0.0, 0.32, 0.0))
-			_add_mesh(root, _cyl(0.36, 0.36, 0.08, 22), mat_dark_alloy, Vector3(0.0, -0.32, 0.0))
-			_add_mesh(root, _box(Vector3(0.08, 0.68, 0.08)), mat_titanium, Vector3(0.33, 0.0, 0.0))
+			var mat_tank := VisualFX.make_titanium_material(Color(0.74, 0.58, 0.36))
+			var mat_dome := VisualFX.make_titanium_material(Color(0.58, 0.62, 0.68))
+			_add_mesh(root, _cyl(0.32, 0.32, 0.54, 24), mat_tank, Vector3.ZERO)
+			var dome_top := SphereMesh.new()
+			dome_top.radius = 0.32
+			dome_top.height = 0.28
+			_add_mesh(root, dome_top, mat_dome, Vector3(0.0, 0.26, 0.0))
+			_add_mesh(root, dome_top, mat_dome, Vector3(0.0, -0.26, 0.0))
+			for ring_y in [-0.18, 0.0, 0.18]:
+				_add_mesh(root, _cyl(0.345, 0.345, 0.045, 24), mat_dark_alloy, Vector3(0.0, ring_y, 0.0))
+			_add_mesh(root, _cyl(0.032, 0.032, 0.62, 10), mat_gold, Vector3(0.33, 0.0, 0.0))
+			_add_mesh(root, _cyl(0.032, 0.032, 0.62, 10), mat_dark_alloy, Vector3(-0.33, 0.0, 0.0))
 
 		"panel_solar":
-			_add_mesh(root, _box(Vector3(0.94, 0.10, 0.58)), mat_solar, Vector3.ZERO)
-			_add_mesh(root, _box(Vector3(0.98, 0.06, 0.06)), mat_titanium, Vector3(0.0, 0.0, 0.28))
-			_add_mesh(root, _box(Vector3(0.98, 0.06, 0.06)), mat_titanium, Vector3(0.0, 0.0, -0.28))
-			_add_mesh(root, _cyl(0.11, 0.11, 0.24, 12), mat_gold, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0))
+			_add_mesh(root, _box(Vector3(0.94, 0.06, 0.58)), mat_solar, Vector3.ZERO)
+			_add_mesh(root, _box(Vector3(0.98, 0.05, 0.05)), mat_titanium, Vector3(0.0, 0.0, 0.29))
+			_add_mesh(root, _box(Vector3(0.98, 0.05, 0.05)), mat_titanium, Vector3(0.0, 0.0, -0.29))
+			_add_mesh(root, _box(Vector3(0.05, 0.07, 0.60)), mat_dark_alloy, Vector3(0.0, 0.0, 0.0))
+			_add_mesh(root, _cyl(0.09, 0.09, 0.24, 12), mat_gold, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.0, 90.0))
 
 		"bateria_li":
-			var mat_bat := make_material(Color(0.18, 0.68, 0.48), 0.42, 0.32, Color(0.08, 0.38, 0.22), 0.25, "battery_pack")
-			_add_mesh(root, _box(Vector3(0.56, 0.54, 0.56)), mat_bat, Vector3.ZERO)
-			_add_mesh(root, _box(Vector3(0.60, 0.10, 0.60)), mat_dark_alloy, Vector3(0.0, 0.22, 0.0))
-			_add_mesh(root, _box(Vector3(0.60, 0.10, 0.60)), mat_dark_alloy, Vector3(0.0, -0.22, 0.0))
-			var mat_ind := make_material(Color(0.25, 0.96, 0.68), 0.2, 0.2, Color(0.2, 0.95, 0.65), 1.35)
-			_add_mesh(root, _box(Vector3(0.34, 0.08, 0.05)), mat_ind, Vector3(0.0, 0.02, 0.29))
+			var mat_bat_case := VisualFX.make_titanium_material(Color(0.24, 0.28, 0.34))
+			_add_mesh(root, _box(Vector3(0.56, 0.48, 0.54)), mat_bat_case, Vector3(0.0, -0.02, 0.0))
+			_add_mesh(root, _box(Vector3(0.60, 0.08, 0.58)), mat_dark_alloy, Vector3(0.0, 0.20, 0.0))
+			_add_mesh(root, _box(Vector3(0.60, 0.08, 0.58)), mat_dark_alloy, Vector3(0.0, -0.22, 0.0))
+			for cell_x in [-0.16, 0.0, 0.16]:
+				_add_mesh(root, _cyl(0.065, 0.065, 0.14, 12), mat_gold, Vector3(cell_x, 0.27, 0.0))
+			_add_mesh(root, _box(Vector3(0.58, 0.07, 0.10)), mat_gold, Vector3(0.0, -0.04, 0.0))
+			var mat_ind := make_material(Color(0.18, 0.92, 0.62), 0.2, 0.2, Color(0.14, 0.92, 0.60), 1.05)
+			_add_mesh(root, _box(Vector3(0.32, 0.05, 0.04)), mat_ind, Vector3(0.0, 0.06, 0.28))
 
 		"escudo_carbono":
-			_add_mesh(root, _cyl(0.54, 0.28, 0.26, 24), mat_carbon, Vector3.ZERO)
-			_add_mesh(root, _cyl(0.46, 0.42, 0.10, 24), mat_gold, Vector3(0.0, -0.14, 0.0))
-			_add_mesh(root, _cyl(0.55, 0.55, 0.05, 24), mat_dark_alloy, Vector3(0.0, 0.11, 0.0))
+			_add_mesh(root, _cyl(0.56, 0.26, 0.20, 24), mat_carbon, Vector3(0.0, 0.04, 0.0))
+			_add_mesh(root, _cyl(0.59, 0.56, 0.06, 24), mat_dark_alloy, Vector3(0.0, 0.13, 0.0))
+			_add_mesh(root, _cyl(0.44, 0.34, 0.12, 24), mat_gold, Vector3(0.0, -0.10, 0.0))
+			for tile_rot in [0.0, 45.0, 90.0, 135.0]:
+				_add_mesh(root, _box(Vector3(0.98, 0.03, 0.03)), mat_titanium, Vector3(0.0, 0.145, 0.0), Vector3(0.0, tile_rot, 0.0))
 
 		"espectrometro":
-			var mat_sci := make_material(Color(0.58, 0.48, 0.88), 0.36, 0.34, Color(0.14, 0.10, 0.28), 0.12, "spectrometer_housing")
-			_add_mesh(root, _box(Vector3(0.46, 0.42, 0.42)), mat_sci, Vector3(-0.04, 0.0, 0.0))
-			_add_mesh(root, _cyl(0.22, 0.22, 0.12, 16), mat_gold, Vector3(-0.24, 0.0, 0.0), Vector3(0.0, 0.0, 90.0))
-			_add_mesh(root, _cyl(0.14, 0.19, 0.28, 18), mat_titanium, Vector3(0.23, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
-			_add_mesh(root, _cyl(0.16, 0.16, 0.06, 18), mat_gold, Vector3(0.32, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
-			var mat_lens := make_material(Color(0.32, 0.88, 1.0), 0.25, 0.08, Color(0.25, 0.84, 1.0), 1.45, "lens_optic")
-			_add_mesh(root, _cyl(0.11, 0.11, 0.04, 18), mat_lens, Vector3(0.38, 0.03, 0.0), Vector3(0.0, 0.0, -90.0))
+			var mat_sci := VisualFX.make_titanium_material(Color(0.28, 0.32, 0.42))
+			_add_mesh(root, _box(Vector3(0.46, 0.40, 0.42)), mat_sci, Vector3(-0.04, 0.0, 0.0))
+			_add_mesh(root, _box(Vector3(0.18, 0.34, 0.45)), mat_gold, Vector3(-0.16, 0.0, 0.0))
+			_add_mesh(root, _cyl(0.14, 0.19, 0.28, 18), mat_carbon, Vector3(0.22, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
+			_add_mesh(root, _cyl(0.17, 0.15, 0.09, 18), mat_gold, Vector3(0.35, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
+			var mat_lens := make_material(Color(0.24, 0.82, 0.98), 0.35, 0.06, Color(0.18, 0.78, 0.96), 1.35, "lens_optic")
+			_add_mesh(root, _cyl(0.11, 0.11, 0.03, 18), mat_lens, Vector3(0.39, 0.04, 0.0), Vector3(0.0, 0.0, -90.0))
+			_add_mesh(root, _box(Vector3(0.32, 0.03, 0.46)), mat_dark_alloy, Vector3(-0.04, -0.21, 0.0))
 
 		"satelite_rep":
 			_add_mesh(root, _cyl(0.24, 0.24, 0.32, 16), mat_gold, Vector3(0.0, -0.06, 0.0))
@@ -160,16 +174,21 @@ static func create_part_visual(id_pieza: String) -> Node3D:
 			_add_mesh(root, _cyl(0.24, 0.36, 0.10, 18), mat_dark_alloy, Vector3(0.0, -0.35, 0.0))
 
 		"radiador_termico":
-			_add_mesh(root, _cyl(0.09, 0.09, 0.62, 12), mat_gold, Vector3(0.0, 0.0, 0.0))
-			var mat_fin := make_material(Color(0.84, 0.88, 0.94), 0.32, 0.32, Color(0.95, 0.40, 0.14), 0.18, "radiator_panel")
+			_add_mesh(root, _cyl(0.08, 0.08, 0.64, 12), mat_gold, Vector3(0.0, 0.0, 0.0))
+			_add_mesh(root, _box(Vector3(0.10, 0.56, 0.48)), mat_dark_alloy, Vector3(-0.36, 0.0, 0.0))
+			_add_mesh(root, _box(Vector3(0.10, 0.56, 0.48)), mat_dark_alloy, Vector3(0.36, 0.0, 0.0))
+			var mat_fin := VisualFX.make_titanium_material(Color(0.76, 0.80, 0.86))
+			var mat_heatpipe := make_material(Color(0.92, 0.48, 0.18), 0.35, 0.28, Color(0.85, 0.32, 0.08), 0.22, "radiator_pipe")
 			for fin_y in [-0.22, -0.11, 0.0, 0.11, 0.22]:
-				_add_mesh(root, _box(Vector3(0.86, 0.028, 0.44)), mat_fin, Vector3(0.0, fin_y, 0.0))
+				_add_mesh(root, _box(Vector3(0.84, 0.024, 0.44)), mat_fin, Vector3(0.0, fin_y, 0.0))
+				_add_mesh(root, _cyl(0.02, 0.02, 0.78, 8), mat_heatpipe, Vector3(0.0, fin_y + 0.015, 0.16), Vector3(0.0, 0.0, 90.0))
 
 		"paracaidas_supersonico":
-			var mat_chute := VisualFX.make_ceramic_material(Color(0.94, 0.44, 0.16))
-			_add_mesh(root, _cyl(0.24, 0.36, 0.50, 20), mat_chute, Vector3.ZERO)
-			_add_mesh(root, _cyl(0.38, 0.38, 0.07, 20), mat_dark_alloy, Vector3(0.0, -0.24, 0.0))
-			_add_mesh(root, _cyl(0.08, 0.25, 0.18, 20), mat_ceramic, Vector3(0.0, 0.34, 0.0))
+			var mat_chute := VisualFX.make_titanium_material(Color(0.88, 0.42, 0.18))
+			_add_mesh(root, _cyl(0.24, 0.36, 0.46, 20), mat_chute, Vector3.ZERO)
+			_add_mesh(root, _cyl(0.38, 0.38, 0.07, 20), mat_dark_alloy, Vector3(0.0, -0.22, 0.0))
+			_add_mesh(root, _cyl(0.32, 0.32, 0.08, 20), mat_ceramic, Vector3(0.0, 0.04, 0.0))
+			_add_mesh(root, _cyl(0.08, 0.24, 0.16, 20), mat_gold, Vector3(0.0, 0.30, 0.0))
 
 		"computadora_vuelo":
 			_add_mesh(root, _box(Vector3(0.50, 0.42, 0.46)), mat_dark_alloy, Vector3.ZERO)

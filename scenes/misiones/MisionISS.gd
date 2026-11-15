@@ -183,13 +183,41 @@ func _construir_estacion_iss() -> void:
 	vertical_hub.material_override = VisualFX.make_titanium_material(Color(0.72, 0.78, 0.86))
 	visual_root.add_child(vertical_hub)
 
-	# Gold/copper truss ring & cupola detail
+	# Gold/copper truss ring & cupola detail + dorsal solar truss array (kept clear behind Z=-0.78 so docking ports stay unobstructed)
 	var truss_ring := MeshInstance3D.new()
 	var truss_box := BoxMesh.new()
-	truss_box.size = Vector3(1.15, 0.95, 0.95)
+	truss_box.size = Vector3(1.22, 0.96, 0.96)
 	truss_ring.mesh = truss_box
 	truss_ring.material_override = VisualFX.make_gold_mli_material()
 	visual_root.add_child(truss_ring)
+
+	var dorsal_truss := MeshInstance3D.new()
+	var dt_mesh := BoxMesh.new()
+	dt_mesh.size = Vector3(6.8, 0.18, 0.22)
+	dorsal_truss.mesh = dt_mesh
+	dorsal_truss.position = Vector3(0.0, 0.0, -0.82)
+	dorsal_truss.material_override = VisualFX.make_titanium_material(Color(0.36, 0.42, 0.50))
+	visual_root.add_child(dorsal_truss)
+
+	var mat_iss_solar := VisualFX.make_solar_panel_material()
+	for wing_x in [-2.75, 2.75]:
+		for wing_y in [-1.35, 1.35]:
+			var wing := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(1.45, 2.15, 0.04)
+			wing.mesh = wm
+			wing.position = Vector3(wing_x, wing_y, -0.82)
+			wing.material_override = mat_iss_solar
+			visual_root.add_child(wing)
+		var mast := MeshInstance3D.new()
+		var mm := CylinderMesh.new()
+		mm.top_radius = 0.05
+		mm.bottom_radius = 0.05
+		mm.height = 4.6
+		mast.mesh = mm
+		mast.position = Vector3(wing_x, 0.0, -0.82)
+		mast.material_override = VisualFX.make_gold_mli_material()
+		visual_root.add_child(mast)
 
 	var cupola := MeshInstance3D.new()
 	var cupola_mesh := SphereMesh.new()
@@ -277,18 +305,22 @@ func _crear_puerto_acoplamiento(idx: int, cfg: Dictionary) -> Dictionary:
 		ring.rotation_degrees.z = 90.0
 	root.add_child(ring)
 
-	# Docking alignment laser axis beam
+	# Short translucent docking alignment reticle tick
 	var guia := MeshInstance3D.new()
 	guia.name = "GuiaAlineacion"
 	var guia_mesh := CylinderMesh.new()
-	guia_mesh.top_radius = 0.025
-	guia_mesh.bottom_radius = 0.025
-	guia_mesh.height = 2.4
+	guia_mesh.top_radius = 0.015
+	guia_mesh.bottom_radius = 0.015
+	guia_mesh.height = 0.52
 	guia.mesh = guia_mesh
-	guia.position = normal * 1.2
+	guia.position = normal * 0.28
 	if absf(normal.x) > 0.5:
 		guia.rotation_degrees.z = 90.0
-	guia.material_override = ring_mat
+	var guia_mat := StandardMaterial3D.new()
+	guia_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	guia_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	guia_mat.albedo_color = Color(0.28, 0.92, 0.82, 0.35)
+	guia.material_override = guia_mat
 	root.add_child(guia)
 
 	# Glowing center beacon

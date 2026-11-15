@@ -398,41 +398,92 @@ static func create_terrain_ground(parent: Node3D, size: Vector3, low_col: Color,
 static func create_displaced_rocks(parent: Node3D, count: int, x_min: float, x_max: float, avoid_x: float, avoid_radius: float, base_col: Color, seed_val: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
-	var rock_mat := make_textured_pbr(base_col, 0.04, 0.94, Color.BLACK, 0.0, "rock_%d" % seed_val, 0.22, 3.2, 0.55, Vector3(2.0, 2.0, 2.0), true)
+	var rock_mat := make_textured_pbr(base_col, 0.06, 0.92, Color.BLACK, 0.0, "rock_%d" % seed_val, 0.26, 2.8, 0.62, Vector3(2.4, 2.4, 2.4), true)
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_val + 77
-	noise.frequency = 0.85
+	noise.frequency = 0.95
+	noise.noise_type = FastNoiseLite.TYPE_CELLULAR
 
 	for i in range(count):
 		var rx := rng.randf_range(x_min, x_max)
 		if absf(rx - avoid_x) < avoid_radius:
 			continue
-		var rad := rng.randf_range(0.42, 1.35)
+		var rad := rng.randf_range(0.42, 1.28)
 		var sphere := SphereMesh.new()
 		sphere.radius = rad
-		sphere.height = rad * rng.randf_range(1.1, 1.65)
-		sphere.radial_segments = 12
-		sphere.rings = 6
+		sphere.height = rad * rng.randf_range(0.95, 1.45)
+		sphere.radial_segments = 8
+		sphere.rings = 5
 		var arrays := sphere.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+
+		# Displace angularly then split triangles for crisp flat-faceted mineral planes
 		for v_i in range(verts.size()):
 			var v := verts[v_i]
-			var n := 1.0 + 0.34 * noise.get_noise_3d(v.x + float(i) * 3.1, v.y * 1.4, v.z)
-			verts[v_i] = Vector3(v.x * n, v.y * clampf(n, 0.65, 1.25), v.z * n)
-		arrays[Mesh.ARRAY_VERTEX] = verts
+			var n := 0.88 + 0.42 * (1.0 - absf(noise.get_noise_3d(v.x * 1.4 + float(i) * 4.3, v.y * 1.5, v.z * 1.4)))
+			verts[v_i] = Vector3(v.x * n, v.y * clampf(n, 0.62, 1.22), v.z * n)
 
-		var arr_mesh := ArrayMesh.new()
-		arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var st := SurfaceTool.new()
-		st.create_from(arr_mesh, 0)
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in range(0, indices.size(), 3):
+			for tri_i in [indices[k], indices[k + 1], indices[k + 2]]:
+				st.set_uv(uvs[tri_i])
+				st.add_vertex(verts[tri_i])
 		st.generate_normals()
 
 		var roca := MeshInstance3D.new()
 		roca.mesh = st.commit()
-		roca.position = Vector3(rx, 1.0 + rad * 0.22, rng.randf_range(-2.6, 2.2))
+		roca.position = Vector3(rx, 0.92 + rad * 0.16, rng.randf_range(-2.8, 2.2))
 		roca.rotation.y = rng.randf_range(0.0, TAU)
 		roca.material_override = rock_mat
 		parent.add_child(roca)
+
+
+static func create_cratered_moonlet_mesh(radius: float, seed_val: int) -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 1.72
+	sphere.radial_segments = 22
+	sphere.rings = 14
+	var arrays := sphere.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_val
+	noise.frequency = 0.68
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val + 99
+	var craters: Array[Dictionary] = []
+	for _c in range(9):
+		var cdir := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.85, 0.85), rng.randf_range(0.15, 1.0)).normalized()
+		craters.append({"dir": cdir, "rad": rng.randf_range(0.24, 0.56), "depth": rng.randf_range(0.18, 0.34)})
+
+	for i in range(verts.size()):
+		var v := verts[i]
+		var ndir := v.normalized()
+		var disp := 1.0 + 0.18 * noise.get_noise_3d(v.x, v.y, v.z)
+		for c in craters:
+			var ang: float = ndir.angle_to(c["dir"])
+			var cr: float = c["rad"]
+			if ang < cr:
+				var u: float = ang / cr
+				var bowl: float = (1.0 - u * u) * float(c["depth"])
+				var rim: float = exp(-pow((u - 0.85) * 6.0, 2.0)) * 0.08
+				disp = disp - bowl + rim
+		verts[i] = Vector3(v.x * disp * 1.18, v.y * disp * 0.90, v.z * disp)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(0, indices.size(), 3):
+		for tri_i in [indices[k], indices[k + 1], indices[k + 2]]:
+			st.set_uv(uvs[tri_i])
+			st.add_vertex(verts[tri_i])
+	st.generate_normals()
+	return st.commit()
 
 
 static func create_landing_pad_visual(parent: Node3D, pad_pos: Vector3, radius: float, name_prefix: String = "Plataforma") -> Dictionary:
@@ -554,29 +605,23 @@ static func create_mars_horizon_haze(parent: Node3D) -> MeshInstance3D:
 	haze.name = "MarteHorizonteNeblina"
 	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var quad := QuadMesh.new()
-	quad.size = Vector2(180.0, 26.0)
+	quad.size = Vector2(220.0, 32.0)
 	haze.mesh = quad
-	haze.position = Vector3(0.0, 10.5, -18.0)
-	var h_tex: ImageTexture
-	if _tex_cache.has("mars_horizon_grad"):
-		h_tex = _tex_cache["mars_horizon_grad"]
-	else:
-		var img := Image.create(8, 128, false, Image.FORMAT_RGBA8)
-		for y in range(128):
-			var t: float = float(y) / 127.0 # 0=top, 1=bottom
-			var alpha: float = clampf(pow(t, 2.2) * 0.72, 0.0, 0.72)
-			var col := Color(0.45, 0.22, 0.14).lerp(Color(0.84, 0.46, 0.24), t)
-			col.a = alpha
-			for x in range(8):
-				img.set_pixel(x, y, col)
-		img.generate_mipmaps()
-		h_tex = ImageTexture.create_from_image(img)
-		_tex_cache["mars_horizon_grad"] = h_tex
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color.WHITE
-	mat.albedo_texture = h_tex
+	haze.position = Vector3(0.0, 9.5, -24.0)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled;
+void fragment() {
+	float v = clamp(UV.y, 0.0, 1.0);
+	float bell = smoothstep(0.04, 0.65, v) * smoothstep(1.0, 0.78, v);
+	vec3 col = mix(vec3(0.32, 0.14, 0.09), vec3(0.76, 0.38, 0.20), v);
+	ALBEDO = col;
+	ALPHA = bell * 0.68;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
 	haze.material_override = mat
 	parent.add_child(haze)
 	return haze
