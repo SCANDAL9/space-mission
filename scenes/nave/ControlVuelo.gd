@@ -1,12 +1,14 @@
 class_name ControlVuelo
 extends Node
 
-## Propulsion, RCS fine maneuvers, resource consumption, asymmetric CoM torque,
-## autopilot strategy interface (+ generic fallback for future missions), and trajectory predictor.
+## Propulsion, RCS fine maneuvers, SAS angular damping, resource consumption,
+## asymmetric CoM torque, autopilot strategy interface (+ generic fallback),
+## audio/plume telemetry, and trajectory/impact predictor.
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
-const TRAJECTORY_POINTS: int = 18
+const TRAJECTORY_POINTS: int = 20
 const TRAJECTORY_STEP_SEC: float = 0.22
 const FINE_THRUST_FACTOR: float = 0.24
 const FINE_ROT_FACTOR: float = 0.42
@@ -21,10 +23,12 @@ var _tiene_rcs_fino: bool = false
 var _com_offset: Vector2 = Vector2.ZERO
 
 var modo_fino_activo: bool = false
+var sas_activo: bool = false
 var _sin_combustible_reportado: bool = false
 var _sin_energia_reportado: bool = false
 var _trayectoria_mesh: ImmediateMesh = null
 var _trayectoria_node: MeshInstance3D = null
+var _reticle_node: MeshInstance3D = null
 var _latencia_entrada_seg: float = 0.0
 var _reloj_vuelo: float = 0.0
 var _cola_comandos: Array[Dictionary] = []
@@ -43,6 +47,7 @@ func configurar_propulsion(nave: RigidBody3D) -> void:
 	_nave = nave
 	_leer_capacidades_de_gamestate()
 	_preparar_linea_trayectoria()
+	_preparar_reticula_impacto()
 
 
 func _leer_capacidades_de_gamestate() -> void:
@@ -61,7 +66,7 @@ func _leer_capacidades_de_gamestate() -> void:
 		var e_val := float(datos.get("energia", 0.0))
 
 		if e_val > 0.0:
-			energia_neta += e_val * 0.25 # Generación solar por segundo
+			energia_neta += e_val * 0.25
 
 		if tipo == "motor":
 			empuje_motores += float(datos.get("empuje", 0.0))
@@ -84,8 +89,8 @@ func _leer_capacidades_de_gamestate() -> void:
 	_generacion_solar_por_seg = energia_neta
 	_com_offset = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)
 
-	# Iniciar en modo crucero ágil; el jugador activa RCS Fino [Shift] al aproximarse al puerto
 	modo_fino_activo = false
+	sas_activo = bool(GameState.telemetria.get("sas_activo", false))
 	GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 
 	var stats_actuales: Dictionary = GameState.calcular_estadisticas_nave()
@@ -120,24 +125,53 @@ func _preparar_linea_trayectoria() -> void:
 		0.0,
 		1.0,
 		Color(0.25, 0.85, 1.0),
-		1.2
+		1.25
 	)
 
 
+func _preparar_reticula_impacto() -> void:
+	if _nave == null:
+		return
+	_reticle_node = _nave.get_node_or_null("ImpactReticle") as MeshInstance3D
+	if _reticle_node == null:
+		_reticle_node = MeshInstance3D.new()
+		_reticle_node.name = "ImpactReticle"
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.72
+		cyl.bottom_radius = 0.82
+		cyl.height = 0.06
+		cyl.radial_segments = 24
+		_reticle_node.mesh = cyl
+		_reticle_node.material_override = PartMeshFactoryScript.make_material(
+			Color(0.22, 0.88, 1.0, 0.75), 0.1, 0.4, Color(0.2, 0.88, 1.0), 1.4
+		)
+		_reticle_node.visible = false
+		_nave.add_child(_reticle_node)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if (event as InputEventKey).keycode == KEY_F:
-			var nuevo := GameState.alternar_modo_piloto()
-			GameState.emitir_alerta(
-				GameState.tr_ui("pilot_switched_auto" if nuevo == "auto" else "pilot_switched_manual"),
-				"info"
-			)
-			return
+	if event.is_action_pressed("toggle_pilot") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_F):
+		var nuevo := GameState.alternar_modo_piloto()
+		GameState.emitir_alerta(
+			GameState.tr_ui("pilot_switched_auto" if nuevo == "auto" else "pilot_switched_manual"),
+			"info"
+		)
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed("toggle_sas"):
+		sas_activo = not sas_activo
+		GameState.telemetria["sas_activo"] = sas_activo
+		AudioFX.play_ui("click")
+		GameState.stats_actualizados.emit()
+		get_viewport().set_input_as_handled()
+		return
 
 	if event.is_action_pressed("toggle_fine_rcs"):
 		modo_fino_activo = not modo_fino_activo
 		GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 		var estado_str := GameState.tr_es_en("ACTIVADO", "ENABLED") if modo_fino_activo else GameState.tr_es_en("DESACTIVADO", "DISABLED")
+		AudioFX.play_ui("click")
 		GameState.emitir_alerta(
 			GameState.tr_es_en("Modo RCS Fino %s.", "Fine RCS Mode %s.") % estado_str,
 			"info"
@@ -194,7 +228,9 @@ func _physics_process(delta: float) -> void:
 	if _nave == null:
 		return
 
-	# Recarga solar pasiva (atenuada en eclipse/sombra lunar)
+	GameState.telemetria["tiempo_mision_seg"] = float(GameState.telemetria.get("tiempo_mision_seg", 0.0)) + delta
+	sas_activo = bool(GameState.telemetria.get("sas_activo", sas_activo))
+
 	var energia_actual: float = float(GameState.telemetria.get("energia", 0.0))
 	var energia_max: float = float(GameState.telemetria.get("energia_max", 100.0))
 	var iluminacion: float = clampf(float(GameState.telemetria.get("iluminacion_solar", 1.0)), 0.0, 1.0)
@@ -301,7 +337,14 @@ func _physics_process(delta: float) -> void:
 			GameState.emitir_alerta(GameState.tr_ui("flight_no_bat_al"), "danger")
 			GameState.registrar_decision(GameState.tr_ui("flight_no_bat_dec"))
 
+	# SAS angular stabilizer when user enabled SAS in manual mode and is not commanding rotation
+	if sas_activo and not GameState.es_modo_automatico() and energia_actual > 0.0 and absf(in_rot_l - in_rot_r) <= 0.05 and absf(_nave.angular_velocity.z) > 0.02:
+		_nave.angular_velocity.z = lerpf(_nave.angular_velocity.z, 0.0, clampf(delta * 3.8, 0.0, 1.0))
+		energia_actual = maxf(0.0, energia_actual - 0.35 * delta)
+		GameState.telemetria["energia"] = energia_actual
+
 	var empujando_principal: bool = false
+	var rcs_level: float = 0.0
 	if puede_propulsar and hay_demanda_empuje:
 		var local_up := _nave.global_transform.basis.y
 		local_up.z = 0.0
@@ -317,32 +360,34 @@ func _physics_process(delta: float) -> void:
 			empujando_principal = true
 		if in_rev > 0.05:
 			fuerza_total -= local_up * (_empuje_rcs * escala_empuje * in_rev)
+			rcs_level = maxf(rcs_level, in_rev)
 		if in_right > 0.05:
 			fuerza_total += local_right * (_empuje_rcs * escala_empuje * in_right)
+			rcs_level = maxf(rcs_level, in_right)
 		if in_left > 0.05:
 			fuerza_total -= local_right * (_empuje_rcs * escala_empuje * in_left)
+			rcs_level = maxf(rcs_level, in_left)
 
 		if braking:
 			var vel := Vector3(_nave.linear_velocity.x, _nave.linear_velocity.y, 0.0)
 			if vel.length() > 0.01:
 				fuerza_total += -vel.normalized() * minf(_empuje_rcs * 1.4, vel.length() * _nave.mass * 3.0)
+				rcs_level = maxf(rcs_level, 0.7)
 			_nave.angular_velocity.z = lerpf(_nave.angular_velocity.z, 0.0, clampf(delta * 4.5, 0.0, 1.0))
 
 		if fuerza_total.length() > 0.0:
 			_nave.apply_central_force(fuerza_total)
 
-		# Par de giro realista si el Centro de Masa está desplazado en el Hangar
 		if absf(_com_offset.x) > 0.05 and absf(in_main - in_rev) > 0.05:
 			var torque_asimetria: float = -_com_offset.x * (_empuje_principal * escala_empuje) * (in_main - in_rev) * 0.65
 			_nave.apply_torque(Vector3(0.0, 0.0, torque_asimetria))
 
-		# Rotación manual RCS (Q/E)
 		var rot_input := in_rot_l - in_rot_r
 		if absf(rot_input) > 0.05:
 			var torque_rcs := rot_input * (_nave.mass * 1.35 * escala_rot)
 			_nave.apply_torque(Vector3(0.0, 0.0, torque_rcs))
+			rcs_level = maxf(rcs_level, absf(rot_input) * 0.6)
 
-		# Consumo de combustible y energía proporcional al uso
 		var factor_consumo := 0.35 if modo_fino_activo else 1.0
 		comb_actual = maxf(0.0, comb_actual - _consumo_comb_por_seg * factor_consumo * delta)
 		GameState.telemetria["combustible"] = comb_actual
@@ -351,8 +396,15 @@ func _physics_process(delta: float) -> void:
 		energia_actual = maxf(0.0, energia_actual - gasto_energia)
 		GameState.telemetria["energia"] = energia_actual
 
-	if _nave.has_method("set_pluma_activa"):
+	var main_strength := (in_main if (empujando_principal and puede_propulsar) else 0.0)
+	if _nave.has_method("actualizar_impulsores"):
+		_nave.actualizar_impulsores(main_strength, in_rev if puede_propulsar else 0.0, in_left if puede_propulsar else 0.0, in_right if puede_propulsar else 0.0, modo_fino_activo)
+	elif _nave.has_method("set_pluma_activa"):
 		_nave.set_pluma_activa(empujando_principal and puede_propulsar, modo_fino_activo)
+
+	var audio_fx := get_node_or_null("/root/AudioFX")
+	if audio_fx != null and audio_fx.has_method("set_thruster_loop"):
+		audio_fx.set_thruster_loop(main_strength, rcs_level if puede_propulsar else 0.0)
 
 	GameState.telemetria["velocidad"] = Vector2(_nave.linear_velocity.x, _nave.linear_velocity.y)
 	_actualizar_linea_trayectoria()
@@ -365,18 +417,24 @@ func _actualizar_linea_trayectoria() -> void:
 
 	if float(GameState.telemetria.get("senal_tierra", 100.0)) <= 5.0:
 		_trayectoria_node.visible = false
+		if _reticle_node != null:
+			_reticle_node.visible = false
 		return
 	_trayectoria_node.visible = true
 
 	var vel := _nave.linear_velocity
 	vel.z = 0.0
 	if vel.length() < 0.08:
+		if _reticle_node != null:
+			_reticle_node.visible = false
 		return
 
-	# Counter-rotate trajectory node so world-space velocity line stays accurate
 	_trayectoria_node.global_rotation = Vector3.ZERO
 	_trayectoria_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
 	var grav_y := -float(GameState.obtener_config_mision_actual().get("gravedad", 0.0)) * _nave.gravity_scale
+	var hit_ground := false
+	var impact_local := Vector3.ZERO
+	var prev_p := Vector3.ZERO
 	for i in range(TRAJECTORY_POINTS):
 		var t := float(i) * TRAJECTORY_STEP_SEC
 		var p := Vector3(
@@ -385,4 +443,18 @@ func _actualizar_linea_trayectoria() -> void:
 			0.0
 		)
 		_trayectoria_mesh.surface_add_vertex(p)
+		if not hit_ground and grav_y < -0.1 and (_nave.global_position.y + p.y) <= 0.15 and i > 0:
+			hit_ground = true
+			var dy := p.y - prev_p.y
+			var frac := clampf((0.15 - (_nave.global_position.y + prev_p.y)) / dy, 0.0, 1.0) if absf(dy) > 0.001 else 1.0
+			impact_local = prev_p.lerp(p, frac)
+		prev_p = p
 	_trayectoria_mesh.surface_end()
+
+	if _reticle_node != null:
+		_reticle_node.global_rotation = Vector3.ZERO
+		if hit_ground:
+			_reticle_node.visible = true
+			_reticle_node.position = _nave.to_local(_nave.global_position + impact_local)
+		else:
+			_reticle_node.visible = false

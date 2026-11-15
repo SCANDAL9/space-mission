@@ -7,23 +7,23 @@ content_margin_left = 10.0
 content_margin_top = 6.0
 content_margin_right = 10.0
 content_margin_bottom = 6.0
-bg_color = Color(0.045, 0.065, 0.11, 0.86)
+bg_color = Color(0.055, 0.085, 0.145, 0.88)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.22, 0.48, 0.7, 0.85)
+border_color = Color(0.22, 0.48, 0.72, 0.85)
 corner_radius_top_left = 8
 corner_radius_top_right = 8
 corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hint"]
-content_margin_left = 14.0
-content_margin_top = 6.0
-content_margin_right = 14.0
-content_margin_bottom = 6.0
-bg_color = Color(0.035, 0.05, 0.09, 0.88)
+content_margin_left = 12.0
+content_margin_top = 5.0
+content_margin_right = 12.0
+content_margin_bottom = 5.0
+bg_color = Color(0.04, 0.06, 0.105, 0.88)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -47,6 +47,28 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="ScreenFX" type="ColorRect" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
+
+[node name="OffscreenArrow" type="TextureRect" parent="Root"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 0
+offset_right = 28.0
+offset_bottom = 28.0
+pivot_offset = Vector2(14, 14)
+mouse_filter = 2
+stretch_mode = 5
+
 [node name="TopMargin" type="MarginContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 10
@@ -54,14 +76,14 @@ anchor_right = 1.0
 offset_bottom = 112.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 12
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
 
 [node name="TopBar" type="HBoxContainer" parent="Root/TopMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="PanelTelemetria" type="PanelContainer" parent="Root/TopMargin/TopBar"]
 layout_mode = 2
@@ -72,20 +94,20 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hud_panel")
 [node name="TelGrid" type="GridContainer" parent="Root/TopMargin/TopBar/PanelTelemetria"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/h_separation = 16
+theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 4
 columns = 4
 
 [node name="LblVelocidad" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "VEL: 0.00 m/s"
 
 [node name="LblDistancia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "PUERTO: → 0.0 m"
 
 [node name="BoxComb" type="VBoxContainer" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
@@ -97,12 +119,12 @@ theme_override_constants/separation = 2
 [node name="LblCombustible" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxComb"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "COMB: 100 / 100"
 
 [node name="BarComb" type="ProgressBar" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxComb"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(105, 7)
+custom_minimum_size = Vector2(76, 7)
 layout_mode = 2
 mouse_filter = 2
 show_percentage = false
@@ -116,12 +138,12 @@ theme_override_constants/separation = 2
 [node name="LblEnergia" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxEnergia"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "ENERGÍA: 100 / 100"
 
 [node name="BarEnergia" type="ProgressBar" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid/BoxEnergia"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(105, 7)
+custom_minimum_size = Vector2(76, 7)
 layout_mode = 2
 mouse_filter = 2
 show_percentage = false
@@ -129,25 +151,25 @@ show_percentage = false
 [node name="LblFaseISS" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "FASE ISS: 1/3 (Energía)"
 
 [node name="LblEstacionCoM" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "ISS CoM: (0.00, 0.00)"
 
 [node name="LblTempSenal" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "TEMP: 20°C | SEÑAL: 100%"
 
 [node name="LblCienciaCasco" type="Label" parent="Root/TopMargin/TopBar/PanelTelemetria/TelGrid"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "CIENCIA: 0 | CASCO: 100%"
 
 [node name="PanelAcciones" type="PanelContainer" parent="Root/TopMargin/TopBar"]
@@ -158,40 +180,74 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hud_panel")
 [node name="AccVBox" type="VBoxContainer" parent="Root/TopMargin/TopBar/PanelAcciones"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="LblModoFino" type="Label" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
+[node name="StatusTopRow" type="HBoxContainer" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="LblTiempo" type="Label" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/StatusTopRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.58, 0.8, 0.96, 1)
+theme_override_font_sizes/font_size = 11
+text = "T+ 00:00"
+
+[node name="LblModoFino" type="Label" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/StatusTopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 2
 text = "RCS FINO [Shift]: OFF"
 
 [node name="ToggleRow" type="HBoxContainer" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
+
+[node name="BtnSAS" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/ToggleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "SAS [T]"
 
 [node name="BtnModoPiloto" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/ToggleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "Piloto: Manual [F]"
 
 [node name="BtnIdioma" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/ToggleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 0)
+custom_minimum_size = Vector2(58, 0)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "ES → EN"
+
+[node name="BottomActRow" type="HBoxContainer" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="BtnAbortar" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/BottomActRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Abortar al Hangar"
+
+[node name="BtnPausa" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox/BottomActRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 0)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
-text = "ES → EN"
-
-[node name="BtnAbortar" type="Button" parent="Root/TopMargin/TopBar/PanelAcciones/AccVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-focus_mode = 0
-text = "Abortar al Hangar"
+text = "[Esc]"
 
 [node name="PanelAlerta" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
@@ -200,19 +256,69 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -320.0
-offset_top = 114.0
-offset_right = 320.0
-offset_bottom = 158.0
+offset_left = -290.0
+offset_top = 112.0
+offset_right = 290.0
+offset_bottom = 154.0
 grow_horizontal = 2
 mouse_filter = 2
 
-[node name="LblAlerta" type="Label" parent="Root/PanelAlerta"]
+[node name="AlertHBox" type="HBoxContainer" parent="Root/PanelAlerta"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="AlertIcon" type="TextureRect" parent="Root/PanelAlerta/AlertHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+stretch_mode = 5
+
+[node name="LblAlerta" type="Label" parent="Root/PanelAlerta/AlertHBox"]
 unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "Alerta"
+
+[node name="BannerResultado" type="PanelContainer" parent="Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -52.0
+offset_right = 240.0
+offset_bottom = 52.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BannerVBox" type="VBoxContainer" parent="Root/BannerResultado"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 4
+
+[node name="LblBannerTitulo" type="Label" parent="Root/BannerResultado/BannerVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+text = "MISIÓN COMPLETADA"
+
+[node name="LblBannerSub" type="Label" parent="Root/BannerResultado/BannerVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 1
+autowrap_mode = 3
+text = "Generando reporte post-misión..."
 
 [node name="BottomHintContainer" type="CenterContainer" parent="Root"]
 layout_mode = 1
@@ -220,8 +326,10 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -44.0
-offset_bottom = -8.0
+offset_left = 8.0
+offset_top = -40.0
+offset_right = -8.0
+offset_bottom = -6.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -235,6 +343,6 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hint")
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.86, 0.93, 1, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
-text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino (< 0.5 m/s)  |  Espacio: Freno  |  C: Cámara"
+text = "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  T: SAS  |  F: Autopiloto  |  C: Cámara"

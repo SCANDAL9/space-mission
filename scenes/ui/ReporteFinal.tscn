@@ -18,7 +18,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.035, 0.048, 0.085, 1)
+color = Color(0.027, 0.043, 0.071, 1)
 
 [node name="Margen" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -27,50 +27,73 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 32
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
 
 [node name="RootVBox" type="VBoxContainer" parent="Margen"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
-[node name="LblResultado" type="Label" parent="Margen/RootVBox"]
+[node name="HeaderHBox" type="HBoxContainer" parent="Margen/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderTextVBox" type="VBoxContainer" parent="Margen/RootVBox/HeaderHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="LblResultado" type="Label" parent="Margen/RootVBox/HeaderHBox/HeaderTextVBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 26
 text = "REPORTE POST-MISIÓN"
 
-[node name="LblMotivo" type="Label" parent="Margen/RootVBox"]
+[node name="LblMotivo" type="Label" parent="Margen/RootVBox/HeaderHBox/HeaderTextVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.84, 0.9, 0.98, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
 text = "Resumen de la operación orbital."
+
+[node name="BadgeRango" type="PanelContainer" parent="Margen/RootVBox/HeaderHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 62)
+layout_mode = 2
+
+[node name="LblRango" type="Label" parent="Margen/RootVBox/HeaderHBox/BadgeRango"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "S"
 
 [node name="PanelMetricas" type="PanelContainer" parent="Margen/RootVBox"]
 layout_mode = 2
 
 [node name="MetMargin" type="MarginContainer" parent="Margen/RootVBox/PanelMetricas"]
 layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 10
 
 [node name="LblMetricas" type="Label" parent="Margen/RootVBox/PanelMetricas/MetMargin"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
 text = "Métricas"
 
 [node name="LblDiagnosticoTitulo" type="Label" parent="Margen/RootVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.78, 0.96, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "Diagnóstico de Ingeniería y Decisiones (Hangar → Vuelo):"
 
 [node name="PanelLog" type="PanelContainer" parent="Margen/RootVBox"]
@@ -79,6 +102,7 @@ size_flags_vertical = 3
 
 [node name="ScrollLog" type="ScrollContainer" parent="Margen/RootVBox/PanelLog"]
 layout_mode = 2
+horizontal_scroll_mode = 0
 
 [node name="LogVBox" type="VBoxContainer" parent="Margen/RootVBox/PanelLog/ScrollLog"]
 unique_name_in_owner = true
@@ -88,28 +112,39 @@ theme_override_constants/separation = 8
 
 [node name="BotonesHBox" type="HBoxContainer" parent="Margen/RootVBox"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
+
+[node name="BtnSiguienteMision" type="Button" parent="Margen/RootVBox/BotonesHBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(148, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Siguiente Misión →"
 
 [node name="BtnReintentar" type="Button" parent="Margen/RootVBox/BotonesHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
+custom_minimum_size = Vector2(138, 40)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Reintentar Misión"
 
 [node name="BtnHangar" type="Button" parent="Margen/RootVBox/BotonesHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 42)
+custom_minimum_size = Vector2(138, 40)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Volver al Hangar"
 
 [node name="BtnSelector" type="Button" parent="Margen/RootVBox/BotonesHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 42)
+custom_minimum_size = Vector2(148, 40)
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Selector de Misiones"
 
 [node name="BtnIdioma" type="Button" parent="Margen/RootVBox/BotonesHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 42)
+custom_minimum_size = Vector2(96, 40)
 layout_mode = 2
 text = "ES → EN"

@@ -1,13 +1,17 @@
 extends Control
 
-## Post-mission analytical report screen reading GameState.ultimo_resumen
-## and GameState.telemetria["decisiones_log"].
+## Post-mission analytical report screen displaying mission rank (S/A/B/C/F),
+## duration, peak thermal telemetry, engineering metrics, and structured
+## Hangar->Flight decision diagnostics with next-mission progression.
 
 @onready var _lbl_resultado: Label = %LblResultado
 @onready var _lbl_motivo: Label = %LblMotivo
+@onready var _badge_rango: PanelContainer = %BadgeRango
+@onready var _lbl_rango: Label = %LblRango
 @onready var _lbl_metricas: Label = %LblMetricas
 @onready var _lbl_diagnostico_titulo: Label = %LblDiagnosticoTitulo
 @onready var _log_vbox: VBoxContainer = %LogVBox
+@onready var _btn_siguiente: Button = %BtnSiguienteMision
 @onready var _btn_reintentar: Button = %BtnReintentar
 @onready var _btn_hangar: Button = %BtnHangar
 @onready var _btn_selector: Button = %BtnSelector
@@ -15,16 +19,52 @@ extends Control
 
 
 func _ready() -> void:
+	_btn_siguiente.pressed.connect(_on_siguiente_mision)
 	_btn_reintentar.pressed.connect(_on_reintentar)
 	_btn_hangar.pressed.connect(_on_volver_hangar)
 	_btn_selector.pressed.connect(_on_selector)
 	_btn_idioma.pressed.connect(_on_btn_idioma_pressed)
+
 	if not GameState.idioma_cambiado.is_connected(_on_idioma_cambiado):
 		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
+
+	_configurar_estilo()
 	_cargar_reporte()
+	var exito := bool(GameState.ultimo_resumen.get("exito", false))
+	AudioFX.play_ui("success" if exito else "fail")
+	_enfocar_boton_inicial()
+
+
+func _configurar_estilo() -> void:
+	OrbitalTheme.apply_mono(_lbl_metricas, 13)
+	OrbitalTheme.apply_mono(_lbl_rango, 26)
+	OrbitalTheme.apply_button_variant(_btn_siguiente, "success")
+	OrbitalTheme.apply_button_variant(_btn_reintentar, "primary")
+	OrbitalTheme.apply_button_variant(_btn_hangar, "default")
+	OrbitalTheme.apply_button_variant(_btn_selector, "ghost")
+	OrbitalTheme.apply_button_variant(_btn_idioma, "ghost")
+
+	_btn_siguiente.icon = OrbitalIcons.get_icon("rocket", 16, OrbitalTheme.PALETTE["text_primary"])
+	_btn_reintentar.icon = OrbitalIcons.get_icon("undo", 15, OrbitalTheme.PALETTE["text_primary"])
+	_btn_hangar.icon = OrbitalIcons.get_icon("nucleo", 15, OrbitalTheme.PALETTE["text_primary"])
+	_btn_idioma.icon = OrbitalIcons.get_icon("lang", 15, OrbitalTheme.PALETTE["text_secondary"])
+
+
+func _enfocar_boton_inicial() -> void:
+	if _btn_siguiente.visible:
+		_btn_siguiente.grab_focus()
+	else:
+		_btn_reintentar.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_back"):
+		_on_selector()
+		get_viewport().set_input_as_handled()
 
 
 func _on_btn_idioma_pressed() -> void:
+	AudioFX.play_ui("click")
 	GameState.alternar_idioma()
 
 
@@ -43,20 +83,31 @@ func _cargar_reporte() -> void:
 			"Diagnóstico de Ingeniería y Decisiones (Hangar → Vuelo):",
 			"Engineering Diagnosis & Decision Log (Hangar → Flight):"
 		)
+	_btn_siguiente.text = GameState.tr_es_en("Siguiente Misión →", "Next Mission →")
 	_btn_reintentar.text = GameState.tr_es_en("Reintentar Misión", "Retry Mission")
 	_btn_hangar.text = GameState.tr_es_en("Volver al Hangar", "Back to Hangar")
 	_btn_selector.text = GameState.tr_es_en("Selector de Misiones", "Mission Selector")
-	if _btn_idioma != null:
-		_btn_idioma.text = GameState.tr_es_en("ES → EN", "EN → ES")
+	_btn_idioma.text = GameState.tr_es_en("ES → EN", "EN → ES")
+
+	var siguiente := GameState.obtener_siguiente_mision(GameState.mision_actual)
+	_btn_siguiente.visible = exito and siguiente != ""
+
+	var rango: String = str(resumen.get("rango", GameState.calcular_rango(exito, resumen)))
+	_aplicar_badge_rango(rango)
 
 	if exito:
 		_lbl_resultado.text = GameState.tr_es_en("MISIÓN EXITOSA · %s" % nombre_mision, "MISSION SUCCESS · %s" % nombre_mision)
-		_lbl_resultado.add_theme_color_override("font_color", Color(0.32, 0.95, 0.65))
+		_lbl_resultado.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"])
 	else:
 		_lbl_resultado.text = GameState.tr_es_en("FALLO CRÍTICO DE MISIÓN · %s" % nombre_mision, "CRITICAL MISSION FAILURE · %s" % nombre_mision)
-		_lbl_resultado.add_theme_color_override("font_color", Color(1.0, 0.36, 0.36))
+		_lbl_resultado.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 
 	_lbl_motivo.text = str(resumen.get("motivo", GameState.tr_es_en("Evaluación completada.", "Evaluation completed.")))
+
+	var t_seg: float = float(resumen.get("tiempo_mision_seg", tel.get("tiempo_mision_seg", 0.0)))
+	var mins: int = int(t_seg) / 60
+	var secs: int = int(t_seg) % 60
+	var dur_txt := "%02d:%02d" % [mins, secs]
 
 	var detalle_mision := ""
 	if GameState.mision_actual == "luna":
@@ -67,15 +118,17 @@ func _cargar_reporte() -> void:
 		var estado_patas := GameState.tr_es_en("Intactas", "Intact") if (patas_eq and patas_int) else (GameState.tr_es_en("Rotas en impacto", "Broken on impact") if patas_eq else GameState.tr_es_en("No equipadas", "Not equipped"))
 		var en_plat := bool(resumen.get("en_plataforma", false))
 		detalle_mision = GameState.tr_es_en(
-			"Velocidad de Alunizaje: %.2f m/s  |  Estado Patas: %s  |  Plataforma: %s" % [
+			"Velocidad de Alunizaje: %.2f m/s | Patas: %s | Plataforma: %s | Duración: %s" % [
 				vel_alunizaje,
 				estado_patas,
-				"En zona segura" if en_plat else "Fuera de zona / Sin contacto"
+				"En zona segura" if en_plat else "Fuera de zona / Sin contacto",
+				dur_txt
 			],
-			"Touchdown Speed: %.2f m/s  |  Legs Status: %s  |  Landing Pad: %s" % [
+			"Touchdown Speed: %.2f m/s | Legs Status: %s | Landing Pad: %s | Duration: %s" % [
 				vel_alunizaje,
 				estado_patas,
-				"In safe zone" if en_plat else "Out of zone / No contact"
+				"In safe zone" if en_plat else "Out of zone / No contact",
+				dur_txt
 			]
 		)
 	elif GameState.mision_actual == "lado_oscuro":
@@ -89,17 +142,11 @@ func _cargar_reporte() -> void:
 		var patas_int := bool(resumen.get("patas_intactas", luna.get("patas_intactas", false)))
 		var estado_patas := GameState.tr_es_en("Intactas", "Intact") if (patas_eq and patas_int) else (GameState.tr_es_en("Rotas", "Broken") if patas_eq else GameState.tr_es_en("No equipadas", "Not equipped"))
 		detalle_mision = GameState.tr_es_en(
-			"Alunizaje: %.2f m/s  |  Repetidor: %s  |  Apagón: %.1fs  |  Patas: %s" % [
-				vel_alunizaje,
-				rep_txt,
-				t_apagon,
-				estado_patas
+			"Alunizaje: %.2f m/s | Repetidor: %s | Apagón: %.1fs | Patas: %s | Duración: %s" % [
+				vel_alunizaje, rep_txt, t_apagon, estado_patas, dur_txt
 			],
-			"Touchdown: %.2f m/s  |  Relay: %s  |  Blackout: %.1fs  |  Legs: %s" % [
-				vel_alunizaje,
-				rep_txt,
-				t_apagon,
-				estado_patas
+			"Touchdown: %.2f m/s | Relay: %s | Blackout: %.1fs | Legs: %s | Duration: %s" % [
+				vel_alunizaje, rep_txt, t_apagon, estado_patas, dur_txt
 			]
 		)
 	elif GameState.mision_actual == "sol":
@@ -108,15 +155,11 @@ func _cargar_reporte() -> void:
 		var temp_pico: float = float(resumen.get("temp_pico", sol.get("temp_pico", 20.0)))
 		var esc_ok := bool(resumen.get("escudo_frontal", sol.get("escudo_frontal", false)))
 		detalle_mision = GameState.tr_es_en(
-			"Escaneo Solar: %.0f%%  |  Temperatura Pico: %.0f°C  |  Escudo Frontal: %s" % [
-				scan_pct,
-				temp_pico,
-				"Equipado" if esc_ok else "Ausente"
+			"Escaneo Solar: %.0f%% | Temperatura Pico: %.0f°C | Escudo Frontal: %s | Duración: %s" % [
+				scan_pct, temp_pico, "Equipado" if esc_ok else "Ausente", dur_txt
 			],
-			"Solar Scan: %.0f%%  |  Peak Temp: %.0f°C  |  Front Shield: %s" % [
-				scan_pct,
-				temp_pico,
-				"Equipped" if esc_ok else "Missing"
+			"Solar Scan: %.0f%% | Peak Temp: %.0f°C | Front Shield: %s | Duration: %s" % [
+				scan_pct, temp_pico, "Equipped" if esc_ok else "Missing", dur_txt
 			]
 		)
 	elif GameState.mision_actual == "marte":
@@ -125,21 +168,16 @@ func _cargar_reporte() -> void:
 		var vel_at: float = float(resumen.get("velocidad_aterrizaje", luna.get("velocidad_impacto_final", 0.0)))
 		var para_ok := bool(resumen.get("paracaidas_desplegado", marte.get("paracaidas_desplegado", false)))
 		var lag: float = float(resumen.get("latencia_seg", marte.get("latencia_seg", 1.5)))
+		var temp_pico_m: float = float(resumen.get("temp_pico", marte.get("temp_pico", tel.get("temperatura", 20.0))))
 		var patas_eq := bool(luna.get("patas_equipadas", false))
 		var patas_int := bool(resumen.get("patas_intactas", luna.get("patas_intactas", false)))
 		var estado_patas := GameState.tr_es_en("Intactas", "Intact") if (patas_eq and patas_int) else (GameState.tr_es_en("Rotas", "Broken") if patas_eq else GameState.tr_es_en("No equipadas", "Not equipped"))
 		detalle_mision = GameState.tr_es_en(
-			"Aterrizaje: %.2f m/s  |  Paracaídas: %s  |  Latencia: %.1fs  |  Patas: %s" % [
-				vel_at,
-				"Desplegado" if para_ok else "No desplegado",
-				lag,
-				estado_patas
+			"Aterrizaje: %.2f m/s | Paracaídas: %s | Latencia: %.1fs | Temp Pico: %.0f°C | Patas: %s | Duración: %s" % [
+				vel_at, "Desplegado" if para_ok else "No desplegado", lag, temp_pico_m, estado_patas, dur_txt
 			],
-			"Landing: %.2f m/s  |  Parachute: %s  |  Latency: %.1fs  |  Legs: %s" % [
-				vel_at,
-				"Deployed" if para_ok else "Not deployed",
-				lag,
-				estado_patas
+			"Landing: %.2f m/s | Parachute: %s | Latency: %.1fs | Peak Temp: %.0f°C | Legs: %s | Duration: %s" % [
+				vel_at, "Deployed" if para_ok else "Not deployed", lag, temp_pico_m, estado_patas, dur_txt
 			]
 		)
 	else:
@@ -147,28 +185,23 @@ func _cargar_reporte() -> void:
 		var est_masa: float = float(resumen.get("estacion_masa", GameState.iss_progreso.get("estacion_masa", 1200.0)))
 		var est_com: Vector2 = resumen.get("estacion_centro_masa", GameState.iss_progreso.get("estacion_centro_masa", Vector2.ZERO))
 		detalle_mision = GameState.tr_es_en(
-			"Fases ISS Completadas: %d/3  |  Estación Final: %.0f kg | CoM: (%.2f, %.2f)" % [
-				fases_ok,
-				est_masa,
-				est_com.x,
-				est_com.y
+			"Fases ISS: %d/3 | Estación: %.0f kg | CoM: (%.2f, %.2f) | Duración: %s" % [
+				fases_ok, est_masa, est_com.x, est_com.y, dur_txt
 			],
-			"ISS Phases Completed: %d/3  |  Final Station: %.0f kg | CoM: (%.2f, %.2f)" % [
-				fases_ok,
-				est_masa,
-				est_com.x,
-				est_com.y
+			"ISS Phases: %d/3 | Final Station: %.0f kg | CoM: (%.2f, %.2f) | Duration: %s" % [
+				fases_ok, est_masa, est_com.x, est_com.y, dur_txt
 			]
 		)
 
 	_lbl_metricas.text = GameState.tr_es_en(
-		"Costo Nave: $%d  |  Masa Nave: %.0f kg  |  Ciencia Obtenida: %d\n"
-		+ "Combustible Restante: %.1f / %.1f  |  Energía Restante: %.1f / %.1f\n"
+		"Rango: %s | Costo: $%d | Masa: %.0f kg | Ciencia: %d\n"
+		+ "Combustible: %.1f / %.1f | Energía: %.1f / %.1f\n"
 		+ "%s",
-		"Craft Cost: $%d  |  Craft Mass: %.0f kg  |  Science Earned: %d\n"
-		+ "Remaining Fuel: %.1f / %.1f  |  Remaining Power: %.1f / %.1f\n"
+		"Rank: %s | Cost: $%d | Mass: %.0f kg | Science: %d\n"
+		+ "Fuel: %.1f / %.1f | Power: %.1f / %.1f\n"
 		+ "%s"
 	) % [
+		rango,
 		int(tel.get("costo_total", 0)),
 		float(tel.get("masa_total", 0.0)),
 		int(tel.get("ciencia_obtenida", 0)),
@@ -179,88 +212,160 @@ func _cargar_reporte() -> void:
 		detalle_mision
 	]
 
+	_renderizar_decisiones(resumen, tel)
+
+
+func _aplicar_badge_rango(rango: String) -> void:
+	if _badge_rango == null or _lbl_rango == null:
+		return
+	var col: Color = OrbitalTheme.PALETTE["accent"]
+	match rango:
+		"S":
+			col = Color("#34D399")
+		"A":
+			col = OrbitalTheme.PALETTE["accent"]
+		"B":
+			col = Color("#A78BFA")
+		"C":
+			col = OrbitalTheme.PALETTE["amber"]
+		_:
+			col = OrbitalTheme.PALETTE["danger"]
+	_lbl_rango.text = rango
+	_lbl_rango.add_theme_color_override("font_color", col)
+	var bg := Color(col.r * 0.16, col.g * 0.16, col.b * 0.18, 0.94)
+	_badge_rango.add_theme_stylebox_override("panel", OrbitalTheme.make_card_style(col, bg, 10))
+
+
+func _renderizar_decisiones(resumen: Dictionary, tel: Dictionary) -> void:
 	for child in _log_vbox.get_children():
 		_log_vbox.remove_child(child)
 		child.queue_free()
 
+	var structured: Array = resumen.get("decisiones_estructuradas", tel.get("decisiones_estructuradas", []))
 	var log_items: Array = resumen.get("decisiones_log", tel.get("decisiones_log", []))
-	if log_items.is_empty():
+
+	if structured.is_empty() and log_items.is_empty():
 		var empty_lbl := Label.new()
 		empty_lbl.text = GameState.tr_es_en(
 			"• No se registraron eventos críticos adicionales durante el vuelo.",
 			"• No additional critical events recorded during flight."
 		)
+		empty_lbl.add_theme_color_override("font_color", OrbitalTheme.PALETTE["text_secondary"])
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_log_vbox.add_child(empty_lbl)
+		return
+
+	if not structured.is_empty():
+		for item in structured:
+			if item is Dictionary:
+				var msg: String = str(item.get("mensaje", ""))
+				var sev: String = str(item.get("severidad", _clasificar_severidad_texto(msg)))
+				var fase: String = str(item.get("fase", "vuelo"))
+				var t_ev: float = float(item.get("tiempo", 0.0))
+				_agregar_fila_decision(msg, sev, fase, t_ev)
+			else:
+				var msg_s := str(item)
+				_agregar_fila_decision(msg_s, _clasificar_severidad_texto(msg_s), "vuelo", -1.0)
 	else:
 		for entry in log_items:
 			var texto := str(entry)
-			var lower := texto.to_lower()
-			var row_panel := PanelContainer.new()
-			var row_style := StyleBoxFlat.new()
-			row_style.set_corner_radius_all(6)
-			row_style.set_border_width_all(1)
-			row_style.set_content_margin_all(10)
+			_agregar_fila_decision(texto, _clasificar_severidad_texto(texto), "", -1.0)
 
-			var es_alerta := (
-				"excedió" in texto or "exceeded" in lower or "brusco" in texto or "hard" in lower
-				or "agotó" in texto or "depleted" in lower or "sin energía" in lower or "no power" in lower
-				or "CRÍTICO" in texto or "CRITICAL" in texto or "Colisión" in texto or "Collision" in texto
-				or "integridad" in lower or "integrity" in lower or "volcó" in texto or "volcada" in texto
-				or "tipped" in lower or "rotas" in lower or "broken" in lower or "superó" in texto
-				or "fuera de zona" in lower or "outside" in lower or "apagón" in lower or "blackout" in lower
-				or "crítica" in texto or "derriti" in texto or "melting" in lower
-				or "Sin Escudo" in texto or "No Heat Shield" in texto or "Fallo térmico" in texto or "Thermal failure" in texto
-			)
-			var es_aviso := (
-				"asimétrico" in lower or "asymmetric" in lower or "negativo" in lower or "negative" in lower
-				or "Sin Propulsores" in texto or "No Fine RCS" in texto or "reserva orbital" in lower or "reserve" in lower
-				or "Sin patas" in lower or "Sin Patas" in texto or "No Landing Legs" in texto or "No Legs" in texto
-				or "insuficiente" in lower or "insufficient" in lower or "Sin Satélite" in texto or "No Relay" in texto
-				or "soltado tarde" in lower or "deployed late" in lower or "ajustada" in lower or "tight" in lower
-				or "frágil" in lower or "fragile" in lower or "Sin Radiadores" in texto or "No Thermal Radiator" in texto
-				or "Sin Paracaídas" in texto or "No Supersonic Parachute" in texto
-				or "Sin Computadora" in texto or "No Flight Computer" in texto or "Input Lag" in texto
-			)
 
-			var prefijo := "✓ "
-			var color_txt := Color(0.84, 0.96, 0.88)
-			if es_alerta:
-				prefijo = "✕ "
-				color_txt = Color(1.0, 0.72, 0.72)
-				row_style.bg_color = Color(0.22, 0.07, 0.09, 0.78)
-				row_style.border_color = Color(0.95, 0.35, 0.35, 0.7)
-			elif es_aviso:
-				prefijo = "⚠ "
-				color_txt = Color(1.0, 0.88, 0.62)
-				row_style.bg_color = Color(0.2, 0.15, 0.05, 0.78)
-				row_style.border_color = Color(0.95, 0.72, 0.25, 0.7)
-			else:
-				row_style.bg_color = Color(0.06, 0.14, 0.18, 0.78)
-				row_style.border_color = Color(0.25, 0.72, 0.62, 0.65)
+func _clasificar_severidad_texto(texto: String) -> String:
+	var lower := texto.to_lower()
+	if (
+		"excedió" in texto or "exceeded" in lower or "brusco" in texto or "hard" in lower
+		or "agotó" in texto or "depleted" in lower or "sin energía" in lower or "no power" in lower
+		or "crítico" in lower or "critical" in lower or "colisión" in lower or "collision" in lower
+		or "integridad" in lower or "integrity" in lower or "volcó" in texto or "volcada" in texto
+		or "tipped" in lower or "rotas" in lower or "broken" in lower or "superó" in texto
+		or "fuera de zona" in lower or "outside" in lower or "apagón" in lower or "blackout" in lower
+		or "crítica" in texto or "derriti" in texto or "melting" in lower
+		or "sin escudo" in lower or "no heat shield" in lower or "fallo térmico" in lower or "thermal failure" in lower
+	):
+		return "danger"
+	if (
+		"asimétrico" in lower or "asymmetric" in lower or "negativo" in lower or "negative" in lower
+		or "sin propulsores" in lower or "no fine rcs" in lower or "reserva orbital" in lower or "reserve" in lower
+		or "sin patas" in lower or "no landing legs" in lower or "no legs" in lower
+		or "insuficiente" in lower or "insufficient" in lower or "sin satélite" in lower or "no relay" in lower
+		or "soltado tarde" in lower or "deployed late" in lower or "ajustada" in lower or "tight" in lower
+		or "frágil" in lower or "fragile" in lower or "sin radiadores" in lower or "no thermal radiator" in lower
+		or "sin paracaídas" in lower or "no supersonic parachute" in lower
+		or "sin computadora" in lower or "no flight computer" in lower or "input lag" in lower
+	):
+		return "warning"
+	return "ok"
 
-			row_panel.add_theme_stylebox_override("panel", row_style)
-			var item_lbl := Label.new()
-			item_lbl.text = prefijo + texto
-			item_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			item_lbl.add_theme_font_size_override("font_size", 14)
-			item_lbl.add_theme_color_override("font_color", color_txt)
-			row_panel.add_child(item_lbl)
-			_log_vbox.add_child(row_panel)
+
+func _agregar_fila_decision(texto: String, severidad: String, fase: String, tiempo: float) -> void:
+	var row_panel := PanelContainer.new()
+	var col_border: Color = OrbitalTheme.PALETTE["emerald"]
+	var col_bg: Color = Color(0.05, 0.14, 0.16, 0.86)
+	var col_txt: Color = Color(0.86, 0.98, 0.90)
+	var icon_id := "ok"
+
+	if severidad == "danger":
+		col_border = OrbitalTheme.PALETTE["danger"]
+		col_bg = Color(0.22, 0.06, 0.08, 0.86)
+		col_txt = Color(1.0, 0.78, 0.78)
+		icon_id = "danger"
+	elif severidad == "warning":
+		col_border = OrbitalTheme.PALETTE["amber"]
+		col_bg = Color(0.20, 0.14, 0.04, 0.86)
+		col_txt = Color(1.0, 0.90, 0.68)
+		icon_id = "warn"
+
+	row_panel.add_theme_stylebox_override("panel", OrbitalTheme.make_box(col_bg, col_border, 1, 6, 10, 8))
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	row_panel.add_child(hbox)
+
+	var ico := TextureRect.new()
+	ico.custom_minimum_size = Vector2(18, 18)
+	ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ico.texture = OrbitalIcons.get_icon(icon_id, 18, col_border)
+	hbox.add_child(ico)
+
+	var item_lbl := Label.new()
+	var prefix := ""
+	if fase != "" and tiempo >= 0.0:
+		prefix = "[%s · T+%.0fs] " % [fase.to_upper(), tiempo]
+	item_lbl.text = prefix + texto
+	item_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item_lbl.add_theme_font_size_override("font_size", 13)
+	item_lbl.add_theme_color_override("font_color", col_txt)
+	hbox.add_child(item_lbl)
+
+	_log_vbox.add_child(row_panel)
+
+
+func _on_siguiente_mision() -> void:
+	AudioFX.play_ui("confirm")
+	var sig := GameState.obtener_siguiente_mision(GameState.mision_actual)
+	if sig != "":
+		GameState.seleccionar_mision(sig)
+		AudioFX.transition_to_scene(GameState.SCENE_HANGAR)
 
 
 func _on_reintentar() -> void:
+	AudioFX.play_ui("confirm")
 	GameState.preparar_vuelo()
 	var escena: String = str(GameState.obtener_config_mision_actual().get("escena", ""))
 	if escena != "" and ResourceLoader.exists(escena):
-		get_tree().change_scene_to_file(escena)
+		AudioFX.transition_to_scene(escena)
 
 
 func _on_volver_hangar() -> void:
+	AudioFX.play_ui("click")
 	if ResourceLoader.exists(GameState.SCENE_HANGAR):
-		get_tree().change_scene_to_file(GameState.SCENE_HANGAR)
+		AudioFX.transition_to_scene(GameState.SCENE_HANGAR)
 
 
 func _on_selector() -> void:
+	AudioFX.play_ui("click")
 	if ResourceLoader.exists(GameState.SCENE_SELECTOR):
-		get_tree().change_scene_to_file(GameState.SCENE_SELECTOR)
+		AudioFX.transition_to_scene(GameState.SCENE_SELECTOR)
