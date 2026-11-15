@@ -5,6 +5,18 @@ extends RefCounted
 ## for Odisea Orbital UI, catalog, engineering diagnostics, flight controls, and missions.
 
 const MISSION_TEXTS: Dictionary = {
+	"lanzamiento": {
+		"es": {
+			"nombre": "Lanzamiento Tierra → Órbita",
+			"subtitulo": "Ascenso Max-Q y Separación de Etapas",
+			"descripcion": "Despega desde superficie terrestre (9.81 m/s²), ejecuta Gravity Turn en Max-Q, separa Etapa 1 + cofia e inyecta en órbita LEO estable."
+		},
+		"en": {
+			"nombre": "Earth Launch → Orbit",
+			"subtitulo": "Max-Q Ascent & Multi-Stage Separation",
+			"descripcion": "Launch against Earth gravity (9.81 m/s²), fly a clean Gravity Turn through Max-Q, stage away boosters/fairing, and circularize into stable LEO."
+		}
+	},
 	"luna": {
 		"es": {
 			"nombre": "Alunizaje Clásico",
@@ -63,6 +75,18 @@ const MISSION_TEXTS: Dictionary = {
 			"nombre": "ISS Assembly",
 			"subtitulo": "Orbiting Station (0G)",
 			"descripcion": "Build station modules in phases (Power, Habitat, Laboratory) and dock below 0.5 m/s in zero gravity."
+		}
+	},
+	"retorno_tierra": {
+		"es": {
+			"nombre": "Retorno a Tierra (Océano / Tierra)",
+			"subtitulo": "Desorbitado, Plasma y Amerizaje",
+			"descripcion": "Desorbita desde espacio profundo, sobrevive la reentrada hipersónica con escudo ablativo, despliega paracaídas secuenciales y elige amerizaje o tierra firme."
+		},
+		"en": {
+			"nombre": "Earth Return (Ocean / Land)",
+			"subtitulo": "Deorbit, Hypersonic Entry & Splashdown",
+			"descripcion": "Deorbit from space, survive blackout plasma behind an ablative shield, deploy sequential chutes, and choose ocean splashdown or dry touchdown."
 		}
 	}
 }
@@ -135,14 +159,176 @@ const PART_TEXTS: Dictionary = {
 	"computadora_vuelo": {
 		"es": {"nombre": "Computadora de Vuelo", "descripcion": "Aviónica predictiva autónoma que reduce el Input Lag Tierra-Marte de 1.5 s a 0.5 s y atenúa turbulencias."},
 		"en": {"nombre": "Flight Computer", "descripcion": "Autonomous predictive avionics cutting Earth-Mars input lag from 1.5 s to 0.5 s and damping turbulence."}
+	},
+	"nucleo_sonda": {
+		"es": {"nombre": "Núcleo Sonda Ligera", "descripcion": "Bus compacto no tripulado de mínima masa y bajo consumo eléctrico."},
+		"en": {"nombre": "Light Probe Core", "descripcion": "Compact unmanned spacecraft bus with ultra-low mass and power draw."}
+	},
+	"capsula_tripulada": {
+		"es": {"nombre": "Cápsula Tripulada", "descripcion": "Cabina presurizada estanca para amerizaje en océano, resistente al calor y equipada con salida EVA."},
+		"en": {"nombre": "Crewed Capsule", "descripcion": "Watertight pressurized capsule rated for ocean splashdown, entry heating, and EVA sorties."}
+	},
+	"nucleo_estacion": {
+		"es": {"nombre": "Núcleo de Estación", "descripcion": "Nodo orbital con ruedas de reacción pesadas; permite persistir estaciones propias en órbita."},
+		"en": {"nombre": "Station Hub Core", "descripcion": "Orbital node with heavy reaction wheels; enables persistent player orbital depots."}
+	},
+	"esclusa_eva": {
+		"es": {"nombre": "Esclusa EVA", "descripcion": "Compartimento extravehicular con jetpack RCS y kit de soldadura (repara piezas averiadas hasta ~75%)."},
+		"en": {"nombre": "EVA Airlock", "descripcion": "Extravehicular hatch housing RCS jetpack and weld repair kit (restores damaged parts up to ~75%)."}
+	},
+	"desacoplador_axial": {
+		"es": {"nombre": "Desacoplador Axial", "descripcion": "Anillo pirotécnico en línea que separa etapas gastadas en vuelo con impulso limpio."},
+		"en": {"nombre": "Axial Decoupler", "descripcion": "Inline pyrotechnic ring that cleanly jettisons spent rocket stages mid-flight."}
+	},
+	"desacoplador_radial": {
+		"es": {"nombre": "Desacoplador Radial", "descripcion": "Pilón lateral expulsable para cohetes paralelos, tanques auxiliares o carga externa."},
+		"en": {"nombre": "Radial Decoupler", "descripcion": "Side-mounted separation pylon for strap-on boosters, drop tanks, or external payloads."}
+	},
+	"viga_truss": {
+		"es": {"nombre": "Viga Cercha (Truss)", "descripcion": "Bastidor reticular ultraligero que refuerza brazos largos y elimina flexión estructural."},
+		"en": {"nombre": "Structural Truss", "descripcion": "Ultralight lattice beam stiffening long horizontal or vertical assemblies against flex."}
+	},
+	"puntal_refuerzo": {
+		"es": {"nombre": "Puntal de Refuerzo", "descripcion": "Tirante rígido anti-flexión imprescindible para naves altas o alas largas bajo altas G."},
+		"en": {"nombre": "Reinforcement Strut", "descripcion": "Rigid anti-flex brace protecting tall rockets and wide wings under high-G burns."}
+	},
+	"cono_aerodinamico": {
+		"es": {"nombre": "Cono Aerodinámico", "descripcion": "Ojiva frontal perfilada que reduce significativamente la resistencia del aire y el calentamiento Max-Q."},
+		"en": {"nombre": "Aerodynamic Nosecone", "descripcion": "Streamlined nose cap sharply lowering atmospheric drag and Max-Q heating."}
+	},
+	"cofia_aerodinamica": {
+		"es": {"nombre": "Cofia Aerodinámica", "descripcion": "Carcasa eyectable por etapas que blinda paneles, antenas y sensores frágiles durante el ascenso."},
+		"en": {"nombre": "Payload Fairing", "descripcion": "Stage-jettisoned shell shielding fragile panels, antennas, and sensors during atmospheric ascent."}
+	},
+	"puerto_acople": {
+		"es": {"nombre": "Puerto de Acople", "descripcion": "Anillo activo de acoplamiento para montar módulos ISS reales o atracar con estaciones en órbita."},
+		"en": {"nombre": "Docking Port", "descripcion": "Active docking ring required to carry visible ISS modules or dock with orbital stations."}
+	},
+	"puerto_transferencia": {
+		"es": {"nombre": "Puerto de Transferencia", "descripcion": "Anillo de acople con colectores de combustible líquido, monopropelente y energía para estaciones cisterna."},
+		"en": {"nombre": "Transfer Docking Port", "descripcion": "Fluid & power transfer ring enabling live propellant refueling from orbital tanker stations."}
+	},
+	"motor_ascenso": {
+		"es": {"nombre": "Motor de Ascenso", "descripcion": "Propulsor de altísimo empuje optimizado para la Etapa 1 en atmósfera densa terrestre."},
+		"en": {"nombre": "Ascent Engine", "descripcion": "High-thrust sea-level booster engine engineered for heavy Stage 1 liftoff."}
+	},
+	"motor_criogenico": {
+		"es": {"nombre": "Motor Criogénico", "descripcion": "Altísimo impulso específico (445 s) en vacío; bajo empuje al nivel del mar, ideal para etapa superior."},
+		"en": {"nombre": "Cryogenic Engine", "descripcion": "Ultra-high vacuum Isp (445 s) upper-stage engine; modest sea-level thrust."}
+	},
+	"acelerador_solido": {
+		"es": {"nombre": "Acelerador Sólido (SRB)", "descripcion": "Propulsor sólido económico de gran empuje sin regulación de potencia una vez encendido."},
+		"en": {"nombre": "Solid Rocket Booster (SRB)", "descripcion": "Low-cost high-thrust solid booster; burns at 100% until burnout once ignited."}
+	},
+	"motor_vernier": {
+		"es": {"nombre": "Motor Vernier", "descripcion": "Propulsor direccional con gimbal ampliado (±8°) para gobernar cohetes pesados y largos."},
+		"en": {"nombre": "Vernier Engine", "descripcion": "Wide-gimbal (±8°) steering engine ideal for long multi-stage vehicles."}
+	},
+	"bloque_rcs": {
+		"es": {"nombre": "Bloque RCS 4-Vías", "descripcion": "Clúster compacto de toberas de actitud y traslación fina en el plano orbital."},
+		"en": {"nombre": "4-Way RCS Block", "descripcion": "Compact four-nozzle attitude and precision orbital translation cluster."}
+	},
+	"tanque_micro": {
+		"es": {"nombre": "Tanque Micro", "descripcion": "Depósito ligero para sondas compactas y etapas orbitales pequeñas."},
+		"en": {"nombre": "Micro Tank", "descripcion": "Lightweight propellant drum for compact probes and small upper stages."}
+	},
+	"tanque_jumbo": {
+		"es": {"nombre": "Tanque Jumbo (Etapa 1)", "descripcion": "Gran depósito cilíndrico de alta capacidad optimizado para primeras etapas terrestres."},
+		"en": {"nombre": "Jumbo Tank (Stage 1)", "descripcion": "Large-capacity cylindrical propellant tank sized for first-stage boosters."}
+	},
+	"tanque_cisterna": {
+		"es": {"nombre": "Tanque Cisterna Orbital", "descripcion": "Depósito de almacenamiento masivo diseñado para abastecer estaciones orbitales propias."},
+		"en": {"nombre": "Orbital Tanker Drum", "descripcion": "Massive storage drum built to stock persistent orbital refueling depots."}
+	},
+	"tanque_criogenico": {
+		"es": {"nombre": "Tanque Criogénico", "descripcion": "Depósito aislado LH2/LOX con mayor rendimiento de Delta-V por kilogramo."},
+		"en": {"nombre": "Cryogenic Tank", "descripcion": "Insulated LH2/LOX tank delivering higher Delta-V per kilogram."}
+	},
+	"tanque_rcs": {
+		"es": {"nombre": "Tanque Monopropelente RCS", "descripcion": "Reserva dedicada ligera de hidracina para propulsores RCS y acoplamientos prolongados."},
+		"en": {"nombre": "RCS Monopropellant Tank", "descripcion": "Lightweight hydrazine reserve feeding RCS attitude and docking thrusters."}
+	},
+	"panel_solar_fijo": {
+		"es": {"nombre": "Panel Solar Fijo", "descripcion": "Ala fotovoltaica ligera de perfil rígido para órbitas libres de fricción."},
+		"en": {"nombre": "Fixed Solar Panel", "descripcion": "Lightweight rigid photovoltaic wing suited to vacuum flight."}
+	},
+	"panel_retractil": {
+		"es": {"nombre": "Panel Solar Retráctil", "descripcion": "Matriz blindada que se pliega automáticamente durante reentrada o atmósfera para no romperse."},
+		"en": {"nombre": "Retractable Solar Array", "descripcion": "Armored array that folds safely away during atmospheric ascent or re-entry."}
+	},
+	"bateria_compacta": {
+		"es": {"nombre": "Batería Compacta", "descripcion": "Celda ligera de reserva para sondas pequeñas o sistemas de emergencia."},
+		"en": {"nombre": "Compact Battery", "descripcion": "Light reserve cell for small probes and backup avionics."}
+	},
+	"banco_baterias": {
+		"es": {"nombre": "Banco de Baterías", "descripcion": "Módulo eléctrico de gran capacidad ideal para eclipses prolongados o motores iónicos."},
+		"en": {"nombre": "Battery Bank", "descripcion": "High-capacity energy pack ideal for deep lunar night or ion propulsion."}
+	},
+	"rtg_nuclear": {
+		"es": {"nombre": "Generador RTG Nuclear", "descripcion": "Fuente térmica de radioisótopos: genera energía constante incluso en sombra total o el Lado Oscuro."},
+		"en": {"nombre": "RTG Nuclear Generator", "descripcion": "Radioisotope thermoelectric power source running continuously even in total lunar shadow."}
+	},
+	"escudo_ablativo": {
+		"es": {"nombre": "Escudo Ablativo", "descripcion": "Escudo térmico consumible que sacrifica su recubrimiento PICA para disipar reentradas y llamaradas CME."},
+		"en": {"nombre": "Ablative Heat Shield", "descripcion": "Consumable PICA heat shield dissipating extreme entry plasma and solar CME blasts."}
+	},
+	"escudo_ligero": {
+		"es": {"nombre": "Escudo Térmico Ligero", "descripcion": "Losetas cerámicas de baja masa para frenado moderado en Marte o órbita alta."},
+		"en": {"nombre": "Light Heat Shield", "descripcion": "Low-mass ceramic tiles suited to moderate Mars or upper-atmosphere aero-braking."}
+	},
+	"radiador_fijo": {
+		"es": {"nombre": "Radiador Fijo", "descripcion": "Panel emisor compacto de bajo costo energético para enfriamiento continuo."},
+		"en": {"nombre": "Fixed Radiator", "descripcion": "Compact passive/active heat-rejection panel with low electrical draw."}
+	},
+	"radiador_retractil": {
+		"es": {"nombre": "Radiador Retráctil", "descripcion": "Aletas de altísima disipación plegables para resistir perihelio solar y tormentas CME."},
+		"en": {"nombre": "Retractable Radiator", "descripcion": "High-flux folding cooling fins built for solar perihelion and CME survival."}
+	},
+	"patas_ligeras": {
+		"es": {"nombre": "Patas Ligeras", "descripcion": "Tren compacto de baja masa para sondas lunares (hasta 4.2 m/s)."},
+		"en": {"nombre": "Light Landing Legs", "descripcion": "Low-mass tripod struts for lunar probes (rated up to 4.2 m/s)."}
+	},
+	"patas_pesadas": {
+		"es": {"nombre": "Patas Pesadas", "descripcion": "Tren ancho con amortiguadores hidráulicos reforzados para aterrizajes duros hasta 7.5 m/s."},
+		"en": {"nombre": "Heavy Landing Gear", "descripcion": "Wide hydraulic shock-absorbing legs surviving hard touchdowns up to 7.5 m/s."}
+	},
+	"flotadores_amerizaje": {
+		"es": {"nombre": "Flotadores de Amerizaje", "descripcion": "Collarín neumático de flotación estable que evita hundimientos al caer en el océano."},
+		"en": {"nombre": "Splashdown Floats", "descripcion": "Inflatable buoyancy collar guaranteeing upright ocean flotation after splashdown."}
+	},
+	"paracaidas_drogue": {
+		"es": {"nombre": "Paracaídas Drogue", "descripcion": "Estabilizador supersónico de alta cota que frena en atmósfera fina antes de abrir el principal."},
+		"en": {"nombre": "Drogue Chute", "descripcion": "High-altitude supersonic stabilizer braking thin upper air ahead of the main canopy."}
+	},
+	"paracaidas_principal": {
+		"es": {"nombre": "Paracaídas Principal", "descripcion": "Gran campana subsonica triple para descenso suave (< 6 m/s) sobre Tierra o Marte."},
+		"en": {"nombre": "Main Parachute", "descripcion": "Large triple-ring subsonic canopy delivering gentle final touchdown on Earth or Mars."}
+	},
+	"bahia_rover": {
+		"es": {"nombre": "Bahía de Rover", "descripcion": "Compuerta con rampa y micro-rover todo terreno desplegable tras aterrizar para explorar rocas."},
+		"en": {"nombre": "Rover Bay", "descripcion": "Ramp bay housing a surface micro-rover deployable after touchdown to scan remote rocks."}
+	},
+	"magnetometro_solar": {
+		"es": {"nombre": "Magnetómetro Solar", "descripcion": "Pértiga científica especializada en medir campos coronales y multiplicar puntos en llamaradas CME."},
+		"en": {"nombre": "Solar Magnetometer", "descripcion": "Science boom measuring coronal magnetic flux and multiplying solar CME data yield."}
+	},
+	"taladro_muestras": {
+		"es": {"nombre": "Taladro de Muestras", "descripcion": "Perforador geológico de superficie que extrae núcleos minerales tras aterrizar en Luna o Marte."},
+		"en": {"nombre": "Core Sample Drill", "descripcion": "Surface geological drill extracting mineral core samples after lunar or Martian landing."}
+	},
+	"antena_dsn": {
+		"es": {"nombre": "Antena DSN Alta Ganancia", "descripcion": "Plato direccional de espacio profundo que reduce latencia de comandos y previene apagones cortos."},
+		"en": {"nombre": "High-Gain DSN Antenna", "descripcion": "Deep-space directional dish cutting input latency and mitigating telemetry blackouts."}
 	}
 }
 
 const CAT_LABELS: Dictionary = {
 	"Todas": {"es": "Todas", "en": "All"},
-	"Núcleo": {"es": "Núcleo", "en": "Core"},
+	"Núcleo": {"es": "Núcleo/EVA", "en": "Core / EVA"},
+	"Estructura/Aero": {"es": "Estruct./Aero", "en": "Struct / Aero"},
 	"Propulsión/RCS": {"es": "Prop / RCS", "en": "Prop / RCS"},
-	"Energía/Combustible": {"es": "Energía", "en": "Pwr / Fuel"},
+	"Energía/Combustible": {"es": "Energía/Fuel", "en": "Pwr / Fuel"},
+	"Térmica/Aterrizaje": {"es": "Térm./Tren", "en": "Therm / Gear"},
 	"Módulos ISS": {"es": "Módulos ISS", "en": "ISS Modules"},
 	"Ciencia/Defensa": {"es": "Ciencia/Def", "en": "Sci / Def"}
 }
@@ -189,7 +375,7 @@ const UI_TEXTS: Dictionary = {
 	"hangar_cam_orbital": {"es": "[C] Cámara Orbital", "en": "[C] Orbital Camera"},
 	"hangar_cam_eng": {"es": "[C] Vista Ingeniería", "en": "[C] Engineering View"},
 	"hangar_back": {"es": "← Selector", "en": "← Missions"},
-	"hangar_grid_title": {"es": "1. CUADRÍCULA DE ENSAMBLAJE (3x3)", "en": "1. ASSEMBLY GRID (3x3)"},
+	"hangar_grid_title": {"es": "1. BAHÍA LIBRE DE ENSAMBLAJE", "en": "1. FREE ASSEMBLY BAY"},
 	"hangar_slot_active": {"es": "Ranura activa: %s (%d, %d): %s", "en": "Active slot: %s (%d, %d): %s"},
 	"hangar_empty": {"es": "Vacío", "en": "Empty"},
 	"hangar_catalog_title": {"es": "2. CATÁLOGO DE PIEZAS", "en": "2. PARTS CATALOG"},
@@ -202,6 +388,8 @@ const UI_TEXTS: Dictionary = {
 	"hangar_val_title": {"es": "VALIDACIÓN DE DISEÑO", "en": "DESIGN VALIDATION"},
 	"hangar_launch": {"es": "LANZAR MISIÓN", "en": "LAUNCH MISSION"},
 	"hangar_dlg_title": {"es": "Aviso del Hangar", "en": "Hangar Notice"},
+	"hangar_preset_lanzamiento": {"es": "Cargar Preset Ascenso LEO (2 Etapas)", "en": "Load LEO Ascent Preset (2-Stage)"},
+	"hangar_preset_retorno_tierra": {"es": "Cargar Preset Retorno / Océano", "en": "Load Earth Return / Splashdown Preset"},
 	"hangar_preset_luna": {"es": "Cargar Preset Lunar (Recomendado)", "en": "Load Lunar Preset (Recommended)"},
 	"hangar_preset_oscuro": {"es": "Cargar Preset Lado Oscuro (Recomendado)", "en": "Load Far Side Preset (Recommended)"},
 	"hangar_preset_sol": {"es": "Cargar Preset Sonda Solar (Recomendado)", "en": "Load Solar Probe Preset (Recommended)"},
@@ -235,7 +423,11 @@ const UI_TEXTS: Dictionary = {
 	"gs_err_fuel": {"es": "La nave necesita al menos un Tanque de Combustible.", "en": "Spacecraft needs at least one Fuel Tank."},
 	"gs_err_budget": {"es": "Presupuesto excedido ($%d / $%d).", "en": "Budget exceeded ($%d / $%d)."},
 	"gs_err_mass": {"es": "Masa máxima excedida (%.0f kg / %.0f kg).", "en": "Max mass exceeded (%.0f kg / %.0f kg)."},
-	"gs_err_sol_shield": {"es": "Misión Solar exige Escudo Térmico instalado al frente (ranura Arriba 0,1).", "en": "Solar Mission requires Heat Shield installed at the front (Top slot 0,1)."},
+	"gs_err_sol_shield": {"es": "Misión Solar exige Escudo Térmico instalado al frente (proa).", "en": "Solar Mission requires Heat Shield installed at the front (nose)."},
+	"gs_err_disconnected": {"es": "Hay piezas desconectadas del Núcleo: todas deben formar estructura continua.", "en": "Disconnected parts detected: every module must connect back to the Core."},
+	"gs_err_flex": {"es": "Voladizo largo sin refuerzo (%d piezas): añade Puntal o Viga Cercha para evitar fractura en vuelo.", "en": "Long unbraced cantilever (%d parts): add a Strut or Truss to avoid mid-flight structural failure."},
+	"gs_err_locked": {"es": "La nave contiene piezas bloqueadas en Campaña (%s). Desbloquéalas con Ciencia o activa Modo Sandbox.", "en": "Ship contains locked Campaign parts (%s). Unlock with Science or enable Sandbox Mode."},
+	"gs_err_iss_module_port": {"es": "Misión ISS exige al menos un Módulo ISS montado junto a un Puerto de Acople o Desacoplador visible.", "en": "ISS Mission requires at least one ISS Module mounted on a visible Docking Port or Decoupler."},
 	"gs_dec_asym": {"es": "Diseño asimétrico detectado en Hangar (Centro de Masa desplazado %.2f m): provocará torque al acelerar.", "en": "Asymmetric design in Hangar (Center of Mass offset %.2f m): will induce spin during burns."},
 	"gs_dec_bal": {"es": "Diseño balanceado en Hangar (Centro de Masa %.2f m): estabilidad rotacional óptima.", "en": "Balanced design in Hangar (Center of Mass %.2f m): optimal rotational stability."},
 	"gs_dec_no_rcs": {"es": "Sin Propulsores RCS Finos en misión ISS: las maniobras de precisión < 0.5 m/s serán más difíciles.", "en": "No Fine RCS Thrusters on ISS mission: < 0.5 m/s precision docking will be harder."},
@@ -285,8 +477,8 @@ const UI_TEXTS: Dictionary = {
 	"hud_pilot_auto": {"es": "PILOTO [F]: AUTO (IA)", "en": "PILOT [F]: AUTO (AI)"},
 	"hud_pilot_manual": {"es": "PILOTO [F]: MANUAL", "en": "PILOT [F]: MANUAL"},
 	"hud_hint_auto": {"es": "AUTOPILOTO (IA) ACTIVO  |  Pulsa F o botón PILOTO para tomar control manual  |  C: Cámara", "en": "AUTOPILOT (AI) ACTIVE  |  Press F or PILOT button for manual control  |  C: Camera"},
-	"hud_hint_kb": {"es": "WASD: Empuje/RCS  |  Q/E: Rotar  |  Shift: RCS Fino  |  Espacio: Freno  |  F: Auto/Manual  |  C: Cámara%s", "en": "WASD: Thrust/RCS  |  Q/E: Rotate  |  Shift: Fine RCS  |  Space: Brake  |  F: Auto/Manual  |  C: Camera%s"},
-	"hud_hint_ps3": {"es": "Stick Izq / R2-L2: Empuje/RCS  |  Stick Der / L1-R1: Rotar  |  Cuadrado: RCS Fino  |  Cruz: Freno  |  F: Auto  |  Triángulo: Cámara%s", "en": "Left Stick / R2-L2: Thrust  |  Right Stick / L1-R1: Rotate  |  Square: Fine  |  Cross: Brake  |  F: Auto  |  Triangle: Camera%s"},
+	"hud_hint_kb": {"es": "WASD: Empuje  |  Q/E: Rotar  |  Shift/Ctrl: Throttle  |  Espacio: Etapa  |  L: Bitácora  |  F: Auto  |  C: Cámara%s", "en": "WASD: Thrust  |  Q/E: Rotate  |  Shift/Ctrl: Throttle  |  Space: Stage  |  L: Log  |  F: Auto  |  C: Camera%s"},
+	"hud_hint_ps3": {"es": "Stick Izq / R2-L2: Throttle/RCS  |  L1-R1: Rotar  |  Cuadrado: Fino  |  Cruz: Etapa  |  F: Auto  |  Triángulo: Cámara%s", "en": "Left Stick / R2-L2: Throttle/RCS  |  L1-R1: Rotate  |  Square: Fine  |  Cross: Stage  |  F: Auto  |  Triangle: Camera%s"},
 
 	# Reporte Final
 	"rep_success": {"es": "MISIÓN EXITOSA · %s", "en": "MISSION SUCCESS · %s"},
@@ -305,6 +497,7 @@ const UI_TEXTS: Dictionary = {
 	"pause_subtitle": {"es": "Control de audio, vibración háptica y navegación.", "en": "Audio controls, haptic feedback, and navigation."},
 	"set_master_vol": {"es": "Volumen Maestro", "en": "Master Volume"},
 	"set_sfx_vol": {"es": "Volumen Efectos", "en": "SFX Volume"},
+	"set_music_vol": {"es": "Volumen Música / Ambiente", "en": "Music / Ambient Volume"},
 	"set_vibration": {"es": "Vibración DualShock / Gamepad", "en": "DualShock / Gamepad Rumble"},
 	"set_reduce_motion": {"es": "Reducir sacudida y transiciones", "en": "Reduce screen shake & fades"},
 	"pause_resume": {"es": "Reanudar", "en": "Resume"},
@@ -342,7 +535,45 @@ const UI_TEXTS: Dictionary = {
 	"rep_time_mars": {"es": "Duración: %.1f s  |  Temp. Pico: %.0f °C", "en": "Duration: %.1f s  |  Peak Temp: %.0f °C"},
 	"rep_next_mission": {"es": "Siguiente Misión →", "en": "Next Mission →"},
 	"banner_mission_success": {"es": "MISIÓN CUMPLIDA · EVALUANDO TELEMETRÍA...", "en": "MISSION ACCOMPLISHED · COMPILING TELEMETRY..."},
-	"banner_mission_fail": {"es": "MISIÓN INTERRUMPIDA · REGISTRANDO TELEMETRÍA...", "en": "MISSION FAILED · RECORDING TELEMETRY..."}
+	"banner_mission_fail": {"es": "MISIÓN INTERRUMPIDA · REGISTRANDO TELEMETRÍA...", "en": "MISSION FAILED · RECORDING TELEMETRÍA..."},
+
+	# Free Hangar, Staging, Rotation, Params, Campaign & Sandbox
+	"hangar_rotate": {"es": "Rotar [R] (%d°)", "en": "Rotate [R] (%d°)"},
+	"hangar_stage_lbl": {"es": "Etapa Activa:", "en": "Stage:"},
+	"hangar_params_title": {"es": "PARÁMETROS DE PIEZA", "en": "PART PARAMETERS"},
+	"hangar_stages_title": {"es": "ETAPAS Y Δv", "en": "STAGING & Δv"},
+	"hangar_sandbox_on": {"es": "Modo Sandbox: ACTIVO (Todo libre)", "en": "Sandbox Mode: ON (Unlocked)"},
+	"hangar_sandbox_off": {"es": "Campaña I+D (%d Ci)", "en": "R&D Campaign (%d Sci)"},
+	"hangar_preset_archetype": {"es": "Arquetipo %d", "en": "Archetype %d"},
+	"hangar_burn_time": {"es": "Quemado: %.1f s  |  Etapas: %d", "en": "Burn: %.1f s  |  Stages: %d"},
+	"hangar_flex_ok": {"es": "Estructura: Rígida", "en": "Structure: Rigid"},
+	"hangar_flex_warn": {"es": "Alerta Flexión: refuerza brazos largos", "en": "Flex Warning: brace long arms"},
+	"hangar_unlock_part": {"es": "Desbloquear (%d Ci)", "en": "Unlock (%d Sci)"},
+
+	# Live Mission Log & Subsystem Health
+	"hud_log_btn": {"es": "Bitácora [L]", "en": "Log [L]"},
+	"hud_stage_btn": {"es": "Etapa [Espacio] (%d/%d)", "en": "Stage [Space] (%d/%d)"},
+	"hud_throttle": {"es": "ACEL: %.0f%%", "en": "THROT: %.0f%%"},
+	"log_title": {"es": "BITÁCORA Y STATUS DE NAVE", "en": "MISSION LOG & SHIP STATUS"},
+	"log_filter_all": {"es": "Todo", "en": "All"},
+	"log_filter_info": {"es": "INFO", "en": "INFO"},
+	"log_filter_warn": {"es": "AVISO", "en": "WARN"},
+	"log_filter_fail": {"es": "FALLO", "en": "FAIL"},
+	"subsys_core": {"es": "Núcleo y Aviónica", "en": "Core & Avionics"},
+	"subsys_prop": {"es": "Propulsión y Tanques", "en": "Propulsion & Tanks"},
+	"subsys_thermal": {"es": "Protección Térmica", "en": "Thermal Shielding"},
+	"subsys_power": {"es": "Energía y Enlace", "en": "Power & Comms"},
+	"subsys_payload": {"es": "Carga / Aterrizaje", "en": "Payload / Gear"},
+	"status_nominal": {"es": "NOMINAL", "en": "NOMINAL"},
+	"status_wear": {"es": "DESGASTE", "en": "WORN"},
+	"status_fail": {"es": "FALLO", "en": "FAULT"},
+	"status_detached": {"es": "DESPRENDIDO", "en": "DETACHED"},
+
+	# Rover, EVA & Orbital Depots
+	"rover_deploy": {"es": "Desplegar Rover [V]", "en": "Deploy Rover [V]"},
+	"eva_exit": {"es": "Salir EVA [B]", "en": "Exit EVA [B]"},
+	"eva_weld": {"es": "Soldar Pieza [E]", "en": "Weld Repair [E]"},
+	"depot_refuel": {"es": "Trasvase Estación", "en": "Station Refuel"}
 }
 
 

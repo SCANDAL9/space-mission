@@ -112,7 +112,7 @@ func _on_retry() -> void:
 	AudioFX.play_ui("confirm")
 	var cfg: Dictionary = GameState.obtener_config_mision_actual()
 	var scene_path := str(cfg.get("escena", GameState.SCENE_HANGAR))
-	GameState.evaluar_nave()
+	GameState.preparar_vuelo()
 	AudioFX.transition_to_scene(scene_path)
 
 
