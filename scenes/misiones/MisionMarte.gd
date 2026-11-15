@@ -8,6 +8,7 @@ extends Node3D
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -44,6 +45,8 @@ var _tiempo_sobre_critica: float = 0.0
 
 
 func _ready() -> void:
+	VisualFX.apply_world_environment(get_node_or_null("WorldEnvironment") as WorldEnvironment, "marte")
+	_esculpir_fobos_visual()
 	_inicializar_gamestate()
 	_crear_campo_polvo_y_estrellas()
 	_construir_terreno_y_pad()
@@ -99,102 +102,47 @@ func _inicializar_gamestate() -> void:
 	GameState.stats_actualizados.emit()
 
 
+func _esculpir_fobos_visual() -> void:
+	var fobos := get_node_or_null("FobosCielo") as MeshInstance3D
+	if fobos == null or not (fobos.mesh is SphereMesh):
+		return
+	var arrays := (fobos.mesh as SphereMesh).surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var noise := FastNoiseLite.new()
+	noise.seed = 1877
+	noise.frequency = 0.52
+	for i in range(verts.size()):
+		var v := verts[i]
+		var disp := 1.0 + 0.24 * noise.get_noise_3d(v.x, v.y, v.z)
+		verts[i] = Vector3(v.x * disp * 1.15, v.y * disp * 0.88, v.z * disp)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	var arr := ArrayMesh.new()
+	arr.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var st := SurfaceTool.new()
+	st.create_from(arr, 0)
+	st.generate_normals()
+	fobos.mesh = st.commit()
+	fobos.material_override = VisualFX.make_textured_pbr(Color(0.46, 0.36, 0.31), 0.05, 0.94, Color(0.12, 0.06, 0.04), 0.12, "phobos_regolith", 0.22, 3.0, 0.55, Vector3(2.0, 2.0, 2.0), true)
+
+
 func _crear_campo_polvo_y_estrellas() -> void:
-	# Capa tenue atmosférica ámbar-rojiza en horizonte
-	var horizonte := MeshInstance3D.new()
-	horizonte.name = "BrumaHorizonteMarte"
-	var h_mesh := BoxMesh.new()
-	h_mesh.size = Vector3(110.0, 14.0, 1.0)
-	horizonte.mesh = h_mesh
-	horizonte.position = Vector3(0.0, 6.0, -24.0)
-	var h_mat := PartMeshFactoryScript.make_material(Color(0.55, 0.22, 0.11, 0.65), 0.0, 1.0, Color(0.45, 0.16, 0.08), 0.5)
-	h_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	h_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	horizonte.material_override = h_mat
-	add_child(horizonte)
-
-	# Estrellas tenues en alta atmósfera
-	var starfield := MultiMeshInstance3D.new()
-	starfield.name = "EstrellasMarte"
-	var star_mesh := SphereMesh.new()
-	star_mesh.radius = 0.048
-	star_mesh.height = 0.096
-	star_mesh.radial_segments = 6
-	star_mesh.rings = 4
-	var star_mat := PartMeshFactoryScript.make_material(Color(1.0, 0.92, 0.85), 0.0, 1.0, Color(1.0, 0.88, 0.8), 1.2)
-	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	star_mesh.material = star_mat
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = star_mesh
-	mm.instance_count = 95
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20210218 # Perseverance landing date
-	for i in range(mm.instance_count):
-		var pos := Vector3(
-			rng.randf_range(-46.0, 46.0),
-			rng.randf_range(12.0, 38.0),
-			rng.randf_range(-45.0, -26.0)
-		)
-		var sc := rng.randf_range(0.5, 1.3)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * sc), pos))
-
-	starfield.multimesh = mm
-	add_child(starfield)
+	# Alta atmósfera y estrellas tenues sobre el cielo marciano (con fog real en WorldEnvironment)
+	VisualFX.create_spherical_starfield(self, 440, 155.0, 20210218, false)
 
 
 func _construir_terreno_y_pad() -> void:
-	var visual_suelo := MeshInstance3D.new()
-	var suelo_mesh := BoxMesh.new()
-	suelo_mesh.size = Vector3(90.0, 2.0, 10.0)
-	visual_suelo.mesh = suelo_mesh
-	visual_suelo.material_override = PartMeshFactoryScript.make_material(Color(0.68, 0.29, 0.14), 0.05, 0.94)
-	superficie_marte.add_child(visual_suelo)
-
-	# Rocas basálticas y dunas marcianas fuera de la zona de descenso
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 19760720
-	var roca_mat := PartMeshFactoryScript.make_material(Color(0.48, 0.19, 0.11), 0.08, 0.95)
-	for i in range(22):
-		var rx := rng.randf_range(-34.0, 34.0)
-		if absf(rx) < 5.0:
-			continue
-		var roca := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		var rad := rng.randf_range(0.5, 1.65)
-		cyl.top_radius = rad * 0.45
-		cyl.bottom_radius = rad
-		cyl.height = rng.randf_range(0.45, 1.55)
-		roca.mesh = cyl
-		roca.position = Vector3(rx, 1.0 + cyl.height * 0.35, rng.randf_range(-2.0, 2.0))
-		roca.material_override = roca_mat
-		superficie_marte.add_child(roca)
-
-	# Plataforma Cráter Jezero en (0, 0, 0)
-	var pad := MeshInstance3D.new()
-	pad.name = "PlataformaJezero"
-	var pad_box := BoxMesh.new()
-	pad_box.size = Vector3(RADIO_ZONA_SEGURA * 2.0, 0.14, 2.8)
-	pad.mesh = pad_box
-	pad.position = Vector3(0.0, 1.05, 0.0)
-	pad_mat = PartMeshFactoryScript.make_material(Color(0.22, 0.62, 0.56), 0.5, 0.35, Color(0.2, 0.88, 0.72), 0.65)
-	pad.material_override = pad_mat
-	superficie_marte.add_child(pad)
-
-	beacon_mats.clear()
-	for bx in [-RADIO_ZONA_SEGURA + 0.25, RADIO_ZONA_SEGURA - 0.25]:
-		var beacon := MeshInstance3D.new()
-		var orb := SphereMesh.new()
-		orb.radius = 0.2
-		orb.height = 0.4
-		beacon.mesh = orb
-		beacon.position = Vector3(bx, 1.28, 0.85)
-		var b_mat := PartMeshFactoryScript.make_material(Color(0.25, 0.95, 0.72), 0.1, 0.2, Color(0.2, 0.95, 0.72), 1.8)
-		beacon.material_override = b_mat
-		beacon_mats.append(b_mat)
-		superficie_marte.add_child(beacon)
+	VisualFX.create_terrain_ground(
+		superficie_marte,
+		Vector3(96.0, 2.0, 14.0),
+		Color(0.42, 0.16, 0.08),
+		Color(0.75, 0.35, 0.17),
+		0.92,
+		"mars_terrain"
+	)
+	VisualFX.create_displaced_rocks(superficie_marte, 22, -36.0, 36.0, 0.0, 5.2, Color(0.45, 0.18, 0.10), 19760720)
+	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_marte, Vector3(0.0, 1.05, 0.0), RADIO_ZONA_SEGURA, "PlataformaJezero")
+	pad_mat = pad_info.get("pad_mat")
+	beacon_mats = pad_info.get("beacon_mats", [])
 
 
 func _instanciar_jugador() -> void:
@@ -231,9 +179,16 @@ func _instanciar_jugador() -> void:
 func _crear_visual_paracaidas() -> void:
 	if jugador == null:
 		return
+	var anchor := Vector3(0.0, 1.2, 0.0)
+	for item in GameState.piezas_instaladas:
+		if item is Dictionary and str(item.get("id_pieza", "")) == "paracaidas":
+			var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+			anchor = Vector3(float(gp.x) * 0.9, float(gp.y) * 0.9 + 0.38, 0.0)
+			break
+
 	paracaidas_visual = Node3D.new()
 	paracaidas_visual.name = "ParacaidasVisual"
-	paracaidas_visual.position = Vector3(0.0, 1.4, 0.0)
+	paracaidas_visual.position = anchor
 	paracaidas_visual.visible = false
 	paracaidas_visual.scale = Vector3.ONE
 
@@ -241,34 +196,35 @@ func _crear_visual_paracaidas() -> void:
 	var cone := CylinderMesh.new()
 	cone.top_radius = 1.95
 	cone.bottom_radius = 0.65
-	cone.height = 0.95
+	cone.height = 0.92
 	domo.mesh = cone
-	domo.position = Vector3(0.0, 1.85, 0.0)
-	domo.material_override = PartMeshFactoryScript.make_material(Color(0.98, 0.44, 0.14), 0.15, 0.72, Color(0.75, 0.28, 0.06), 0.18)
+	domo.position = Vector3(0.0, 2.05, 0.0)
+	domo.material_override = VisualFX.make_textured_pbr(Color(0.96, 0.44, 0.14), 0.1, 0.72, Color(0.45, 0.16, 0.04), 0.14, "chute_ripstop", 0.3, 1.6, 0.25, Vector3(4.0, 2.0, 4.0))
 	paracaidas_visual.add_child(domo)
 
 	var banda := MeshInstance3D.new()
 	var banda_cyl := CylinderMesh.new()
 	banda_cyl.top_radius = 2.02
 	banda_cyl.bottom_radius = 1.48
-	banda_cyl.height = 0.28
+	banda_cyl.height = 0.26
 	banda.mesh = banda_cyl
-	banda.position = Vector3(0.0, 2.15, 0.0)
-	banda.material_override = PartMeshFactoryScript.make_material(Color(0.96, 0.96, 0.98), 0.1, 0.65)
+	banda.position = Vector3(0.0, 2.34, 0.0)
+	banda.material_override = VisualFX.make_ceramic_material(Color(0.96, 0.96, 0.98))
 	paracaidas_visual.add_child(banda)
 
 	var cuerda_mat := PartMeshFactoryScript.make_material(Color(0.84, 0.86, 0.9), 0.3, 0.5)
-	for cx in [-0.75, 0.75]:
-		var cuerda := MeshInstance3D.new()
-		var line_cyl := CylinderMesh.new()
-		line_cyl.top_radius = 0.025
-		line_cyl.bottom_radius = 0.025
-		line_cyl.height = 1.65
-		cuerda.mesh = line_cyl
-		cuerda.position = Vector3(cx * 0.55, 0.72, 0.0)
-		cuerda.rotation_degrees.z = -18.0 if cx > 0.0 else 18.0
-		cuerda.material_override = cuerda_mat
-		paracaidas_visual.add_child(cuerda)
+	for cx in [-0.8, 0.8]:
+		for cz in [-0.35, 0.35]:
+			var cuerda := MeshInstance3D.new()
+			var line_cyl := CylinderMesh.new()
+			line_cyl.top_radius = 0.022
+			line_cyl.bottom_radius = 0.022
+			line_cyl.height = 1.85
+			cuerda.mesh = line_cyl
+			cuerda.position = Vector3(cx * 0.5, 0.88, cz * 0.5)
+			cuerda.rotation_degrees = Vector3(cz * 14.0, 0.0, -18.0 if cx > 0.0 else 18.0)
+			cuerda.material_override = cuerda_mat
+			paracaidas_visual.add_child(cuerda)
 
 	jugador.add_child(paracaidas_visual)
 
@@ -338,6 +294,7 @@ func _activar_paracaidas_ahora() -> void:
 		paracaidas_visual.scale = Vector3(0.15, 0.25, 0.15)
 		var tw := create_tween()
 		tw.tween_property(paracaidas_visual, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	AudioFX.play_ui("deploy")
 
 	var alt := get_altitud()
 	GameState.registrar_decision(
@@ -352,6 +309,8 @@ func _activar_paracaidas_ahora() -> void:
 
 func _physics_process(delta: float) -> void:
 	_pulse_time += delta
+	if paracaidas_visual != null and paracaidas_visual.visible:
+		paracaidas_visual.rotation_degrees.z = sin(_pulse_time * 3.1) * 3.4
 	if _cooldown_impacto > 0.0:
 		_cooldown_impacto = maxf(0.0, _cooldown_impacto - delta)
 
@@ -636,13 +595,16 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, false, false, 1.35 if not para_abierto else 0.55)
 
 
-func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+func _on_mision_finalizada(exito: bool, resumen: Dictionary) -> void:
 	mision_terminada = true
+	if hud_instance != null and hud_instance.has_method("mostrar_banner_resultado"):
+		hud_instance.mostrar_banner_resultado(exito, str(resumen.get("motivo", "")))
 	if not is_inside_tree():
 		return
-	var timer := get_tree().create_timer(1.8)
+	var delay := 0.25 if DisplayServer.get_name() == "headless" else 1.2
+	var timer := get_tree().create_timer(delay)
 	await timer.timeout
 	if not is_inside_tree():
 		return
 	if ResourceLoader.exists(GameState.SCENE_REPORTE):
-		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)
+		AudioFX.transition_to_scene(GameState.SCENE_REPORTE)

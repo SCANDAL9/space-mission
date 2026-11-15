@@ -7,6 +7,7 @@ extends Node3D
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -69,6 +70,8 @@ var _tip_aproximacion_mostrado: bool = false
 
 
 func _ready() -> void:
+	VisualFX.apply_world_environment(get_node_or_null("WorldEnvironment") as WorldEnvironment, "iss")
+	_configurar_tierra_visual()
 	_inicializar_gamestate()
 	_crear_campo_estrellas()
 	_construir_estacion_iss()
@@ -116,55 +119,30 @@ func _inicializar_gamestate() -> void:
 	GameState.stats_actualizados.emit()
 
 
-func _crear_campo_estrellas() -> void:
-	var starfield := MultiMeshInstance3D.new()
-	starfield.name = "CampoEstrellas"
-
-	var star_mesh := SphereMesh.new()
-	star_mesh.radius = 0.055
-	star_mesh.height = 0.11
-	star_mesh.radial_segments = 6
-	star_mesh.rings = 4
-
-	var star_mat := PartMeshFactoryScript.make_material(
-		Color(0.92, 0.95, 1.0),
-		0.0,
-		1.0,
-		Color(0.85, 0.92, 1.0),
-		1.6
-	)
-	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	star_mesh.material = star_mat
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = star_mesh
-	mm.instance_count = 160
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4082026
-
-	for i in range(mm.instance_count):
-		var pos := Vector3(
-			rng.randf_range(-46.0, 46.0),
-			rng.randf_range(-28.0, 28.0),
-			rng.randf_range(-44.0, -23.0)
+func _configurar_tierra_visual() -> void:
+	var planeta := get_node_or_null("TierraOrbita/PlanetaTierra") as MeshInstance3D
+	if planeta != null:
+		planeta.material_override = VisualFX.make_textured_pbr(
+			Color(0.11, 0.40, 0.84), 0.06, 0.56, Color(0.05, 0.18, 0.46), 0.35,
+			"earth_continents", 0.075, 1.8, 0.35, Vector3(2.0, 1.0, 1.0), false
 		)
-		var scale_factor := rng.randf_range(0.45, 1.5)
-		var xform := Transform3D(Basis().scaled(Vector3.ONE * scale_factor), pos)
-		mm.set_instance_transform(i, xform)
+	if tierra_nubes != null:
+		var cl_tex: Texture2D = VisualFX.get_noise_pair("earth_clouds", 0.08, 1.0, 911, false, 128)["height"]
+		var cl_mat := StandardMaterial3D.new()
+		cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cl_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.28)
+		cl_mat.albedo_texture = cl_tex
+		cl_mat.emission_enabled = true
+		cl_mat.emission = Color(0.24, 0.36, 0.55)
+		cl_mat.emission_energy_multiplier = 0.22
+		tierra_nubes.material_override = cl_mat
+	var atmo := get_node_or_null("TierraOrbita/AtmosferaTierra") as MeshInstance3D
+	if atmo != null:
+		atmo.material_override = VisualFX.make_atmosphere_shell(Color(0.28, 0.68, 1.0), 3.0, 1.25)
 
-		var tint := rng.randf()
-		if tint < 0.25:
-			mm.set_instance_color(i, Color(0.7, 0.85, 1.0))
-		elif tint < 0.45:
-			mm.set_instance_color(i, Color(1.0, 0.92, 0.78))
-		else:
-			mm.set_instance_color(i, Color(0.95, 0.97, 1.0))
 
-	starfield.multimesh = mm
-	add_child(starfield)
+func _crear_campo_estrellas() -> void:
+	VisualFX.create_spherical_starfield(self, 900, 155.0, 4082026, true)
 
 
 func _construir_estacion_iss() -> void:
@@ -203,7 +181,7 @@ func _construir_estacion_iss() -> void:
 	tube_mesh.height = 3.5
 	core_tube.mesh = tube_mesh
 	core_tube.rotation_degrees.z = 90.0
-	core_tube.material_override = PartMeshFactoryScript.make_material(Color(0.84, 0.87, 0.91), 0.65, 0.32)
+	core_tube.material_override = VisualFX.make_ceramic_material(Color(0.86, 0.89, 0.93))
 	visual_root.add_child(core_tube)
 
 	# Vertical docking hub
@@ -213,7 +191,7 @@ func _construir_estacion_iss() -> void:
 	hub_mesh.bottom_radius = 0.38
 	hub_mesh.height = 2.8
 	vertical_hub.mesh = hub_mesh
-	vertical_hub.material_override = PartMeshFactoryScript.make_material(Color(0.76, 0.8, 0.86), 0.6, 0.35)
+	vertical_hub.material_override = VisualFX.make_titanium_material(Color(0.72, 0.78, 0.86))
 	visual_root.add_child(vertical_hub)
 
 	# Gold/copper truss ring & cupola detail
@@ -221,7 +199,7 @@ func _construir_estacion_iss() -> void:
 	var truss_box := BoxMesh.new()
 	truss_box.size = Vector3(1.15, 0.95, 0.95)
 	truss_ring.mesh = truss_box
-	truss_ring.material_override = PartMeshFactoryScript.make_material(Color(0.78, 0.64, 0.25), 0.72, 0.34)
+	truss_ring.material_override = VisualFX.make_gold_mli_material()
 	visual_root.add_child(truss_ring)
 
 	var cupola := MeshInstance3D.new()
@@ -310,6 +288,20 @@ func _crear_puerto_acoplamiento(idx: int, cfg: Dictionary) -> Dictionary:
 		ring.rotation_degrees.z = 90.0
 	root.add_child(ring)
 
+	# Docking alignment laser axis beam
+	var guia := MeshInstance3D.new()
+	guia.name = "GuiaAlineacion"
+	var guia_mesh := CylinderMesh.new()
+	guia_mesh.top_radius = 0.025
+	guia_mesh.bottom_radius = 0.025
+	guia_mesh.height = 2.4
+	guia.mesh = guia_mesh
+	guia.position = normal * 1.2
+	if absf(normal.x) > 0.5:
+		guia.rotation_degrees.z = 90.0
+	guia.material_override = ring_mat
+	root.add_child(guia)
+
 	# Glowing center beacon
 	var beacon := MeshInstance3D.new()
 	beacon.name = "FaroPuerto"
@@ -347,6 +339,7 @@ func _crear_puerto_acoplamiento(idx: int, cfg: Dictionary) -> Dictionary:
 		"area": area,
 		"ring": ring,
 		"beacon": beacon,
+		"guia": guia,
 		"material": ring_mat,
 		"module_mount": module_mount,
 		"normal_salida": normal
@@ -521,6 +514,9 @@ func _actualizar_estado_puertos() -> void:
 		area.set_deferred("monitoring", activo)
 		ring.visible = activo
 		beacon.visible = activo
+		var guia: MeshInstance3D = puerto.get("guia")
+		if guia != null:
+			guia.visible = activo
 
 
 func _on_puerto_body_entered(body: Node3D, port_idx: int) -> void:
@@ -805,15 +801,18 @@ func _finalizar_ensamblaje_exitoso(masa_estacion: float, com_estacion: Vector2) 
 	})
 
 
-func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+func _on_mision_finalizada(exito: bool, resumen: Dictionary) -> void:
 	mision_terminada = true
 	_actualizar_estado_puertos()
+	if hud_instance != null and hud_instance.has_method("mostrar_banner_resultado"):
+		hud_instance.mostrar_banner_resultado(exito, str(resumen.get("motivo", "")))
 	if not is_inside_tree():
 		return
 
-	var timer := get_tree().create_timer(1.8)
+	var delay := 0.25 if DisplayServer.get_name() == "headless" else 1.2
+	var timer := get_tree().create_timer(delay)
 	await timer.timeout
 	if not is_inside_tree():
 		return
 	if ResourceLoader.exists(GameState.SCENE_REPORTE):
-		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)
+		AudioFX.transition_to_scene(GameState.SCENE_REPORTE)

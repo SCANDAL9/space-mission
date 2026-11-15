@@ -7,6 +7,7 @@ extends Node3D
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -24,7 +25,7 @@ const POSICION_INICIO_NAVE := Vector3(-13.5, 11.5, 0.0)
 
 @onready var superficie_lunar: StaticBody3D = $SuperficieLunar
 @onready var sol_lunar: DirectionalLight3D = $SolLunar
-@onready var luz_relleno: DirectionalLight3D = $LuzRelleno
+@onready var luz_relleno: Light3D = $LuzRelleno
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var fallback_camera: Camera3D = $FallbackCamera
 
@@ -47,7 +48,9 @@ var _sombra_loggeada: bool = false
 
 
 func _ready() -> void:
+	VisualFX.apply_world_environment(world_env, "lado_oscuro")
 	_inicializar_gamestate()
+	_configurar_tierra_cielo()
 	_crear_campo_estrellas()
 	_construir_terreno_y_zonas()
 	_instanciar_jugador()
@@ -79,10 +82,9 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if mision_terminada:
 		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_R:
-			attempt_deploy_relay()
+	if event.is_action_pressed("deploy_relay") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_R):
+		attempt_deploy_relay()
+		get_viewport().set_input_as_handled()
 
 
 func _inicializar_gamestate() -> void:
@@ -121,101 +123,53 @@ func _inicializar_gamestate() -> void:
 	GameState.stats_actualizados.emit()
 
 
+func _configurar_tierra_cielo() -> void:
+	var tierra := get_node_or_null("TierraCielo") as MeshInstance3D
+	if tierra == null:
+		return
+	var pos := tierra.position
+	tierra.visible = false
+	var res := VisualFX.create_earth_backdrop(self, pos, 4.2, "TierraOrbitalRig")
+	var rig := res.get("rig") as Node3D
+	if rig != null:
+		var planeta := rig.get_node_or_null("Planeta") as MeshInstance3D
+		if planeta != null and planeta.material_override is StandardMaterial3D:
+			var pmat := planeta.material_override as StandardMaterial3D
+			# Keep Earth visibly sunlit from afar even when ship crosses behind lunar shadow
+			pmat.emission = Color(0.12, 0.36, 0.78)
+			pmat.emission_energy_multiplier = 0.85
+
+
 func _crear_campo_estrellas() -> void:
-	var starfield := MultiMeshInstance3D.new()
-	starfield.name = "CampoEstrellas"
-
-	var star_mesh := SphereMesh.new()
-	star_mesh.radius = 0.055
-	star_mesh.height = 0.11
-	star_mesh.radial_segments = 6
-	star_mesh.rings = 4
-
-	var star_mat := PartMeshFactoryScript.make_material(Color(0.95, 0.97, 1.0), 0.0, 1.0, Color(0.9, 0.94, 1.0), 1.5)
-	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	star_mesh.material = star_mat
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = star_mesh
-	mm.instance_count = 160
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20260208
-	for i in range(mm.instance_count):
-		var pos := Vector3(
-			rng.randf_range(-52.0, 52.0),
-			rng.randf_range(3.0, 36.0),
-			rng.randf_range(-46.0, -24.0)
-		)
-		var sc := rng.randf_range(0.5, 1.5)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * sc), pos))
-
-	starfield.multimesh = mm
-	add_child(starfield)
+	VisualFX.create_spherical_starfield(self, 920, 155.0, 20260208, true)
 
 
 func _construir_terreno_y_zonas() -> void:
-	var visual_suelo := MeshInstance3D.new()
-	var suelo_mesh := BoxMesh.new()
-	suelo_mesh.size = Vector3(120.0, 2.0, 10.0)
-	visual_suelo.mesh = suelo_mesh
-	visual_suelo.material_override = PartMeshFactoryScript.make_material(Color(0.36, 0.37, 0.41), 0.05, 0.92)
-	superficie_lunar.add_child(visual_suelo)
+	VisualFX.create_terrain_ground(
+		superficie_lunar,
+		Vector3(120.0, 2.0, 12.0),
+		Color(0.18, 0.19, 0.22),
+		Color(0.45, 0.47, 0.52),
+		0.94,
+		"oscuro_regolith"
+	)
 
-	# Marcador del terminador lunar (límite entre cara iluminada y cara oculta)
+	# Marcador sutil del terminador lunar (límite entre cara iluminada y cara oculta)
 	var term_pillar := MeshInstance3D.new()
 	term_pillar.name = "MarcadorTerminador"
 	var beam := BoxMesh.new()
-	beam.size = Vector3(0.14, 18.0, 0.14)
+	beam.size = Vector3(0.08, 18.0, 0.08)
 	term_pillar.mesh = beam
-	term_pillar.position = Vector3(TERMINADOR_X, 9.0, -2.5)
-	terminator_mat = PartMeshFactoryScript.make_material(Color(0.95, 0.58, 0.2), 0.0, 1.0, Color(1.0, 0.45, 0.15), 1.4)
+	term_pillar.position = Vector3(TERMINADOR_X, 9.0, -3.2)
+	terminator_mat = PartMeshFactoryScript.make_material(Color(0.95, 0.58, 0.2, 0.65), 0.0, 1.0, Color(1.0, 0.48, 0.16), 1.15)
+	terminator_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	term_pillar.material_override = terminator_mat
 	add_child(term_pillar)
 
-	# Rocas y cráteres decorativos evitando plataforma de alunizaje en X=+13
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 8041969
-	var roca_mat := PartMeshFactoryScript.make_material(Color(0.28, 0.29, 0.33), 0.05, 0.95)
-	for i in range(24):
-		var rx := rng.randf_range(-34.0, 34.0)
-		if absf(rx - ZONA_OBJETIVO_X) < 4.8:
-			continue
-		var roca := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		var rad := rng.randf_range(0.45, 1.45)
-		cyl.top_radius = rad * 0.55
-		cyl.bottom_radius = rad
-		cyl.height = rng.randf_range(0.4, 1.2)
-		roca.mesh = cyl
-		roca.position = Vector3(rx, 1.0 + cyl.height * 0.35, rng.randf_range(-1.8, 1.8))
-		roca.material_override = roca_mat
-		superficie_lunar.add_child(roca)
-
-	# Baliza Científica y plataforma iluminada en la cara oculta (X = +13)
-	var pad := MeshInstance3D.new()
-	pad.name = "PlataformaCaraOculta"
-	var pad_box := BoxMesh.new()
-	pad_box.size = Vector3(RADIO_ZONA_SEGURA * 2.0, 0.16, 2.8)
-	pad.mesh = pad_box
-	pad.position = Vector3(ZONA_OBJETIVO_X, 1.06, 0.0)
-	pad_mat = PartMeshFactoryScript.make_material(Color(0.22, 0.65, 0.62), 0.45, 0.35, Color(0.2, 0.95, 0.78), 1.0)
-	pad.material_override = pad_mat
-	superficie_lunar.add_child(pad)
-
-	beacon_mats.clear()
-	for bx in [ZONA_OBJETIVO_X - RADIO_ZONA_SEGURA + 0.25, ZONA_OBJETIVO_X + RADIO_ZONA_SEGURA - 0.25]:
-		var beacon := MeshInstance3D.new()
-		var orb := SphereMesh.new()
-		orb.radius = 0.22
-		orb.height = 0.44
-		beacon.mesh = orb
-		beacon.position = Vector3(bx, 1.32, 0.8)
-		var b_mat := PartMeshFactoryScript.make_material(Color(0.25, 0.95, 0.75), 0.1, 0.2, Color(0.25, 0.95, 0.75), 2.2)
-		beacon.material_override = b_mat
-		beacon_mats.append(b_mat)
-		superficie_lunar.add_child(beacon)
+	VisualFX.create_displaced_rocks(superficie_lunar, 24, -36.0, 36.0, ZONA_OBJETIVO_X, 5.0, Color(0.27, 0.29, 0.34), 8041969)
+	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_lunar, Vector3(ZONA_OBJETIVO_X, 1.06, 0.0), RADIO_ZONA_SEGURA, "PlataformaCaraOculta")
+	pad_mat = pad_info.get("pad_mat")
+	beacon_mats = pad_info.get("beacon_mats", [])
 
 
 func _instanciar_jugador() -> void:
@@ -323,6 +277,19 @@ func _crear_repetidor_orbital(pos: Vector3, en_vista: bool) -> void:
 	var col := Color(0.25, 0.95, 0.85) if en_vista else Color(1.0, 0.55, 0.25)
 	beacon.material_override = PartMeshFactoryScript.make_material(col, 0.1, 0.2, col, 2.2)
 	repetidor_orbital.add_child(beacon)
+
+	# Ring antenna pulse wave around deployed relay
+	var ring_m := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.72
+	tm.outer_radius = 0.78
+	tm.rings = 24
+	tm.ring_segments = 8
+	ring_m.mesh = tm
+	ring_m.material_override = PartMeshFactoryScript.make_material(col, 0.1, 0.2, col, 1.65)
+	repetidor_orbital.add_child(ring_m)
+
+	AudioFX.play_ui("deploy")
 	add_child(repetidor_orbital)
 
 
@@ -578,13 +545,16 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, alt <= 2.4, false, GRAVEDAD_LUNAR * 0.45)
 
 
-func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+func _on_mision_finalizada(exito: bool, resumen: Dictionary) -> void:
 	mision_terminada = true
+	if hud_instance != null and hud_instance.has_method("mostrar_banner_resultado"):
+		hud_instance.mostrar_banner_resultado(exito, str(resumen.get("motivo", "")))
 	if not is_inside_tree():
 		return
-	var timer := get_tree().create_timer(1.8)
+	var delay := 0.25 if DisplayServer.get_name() == "headless" else 1.2
+	var timer := get_tree().create_timer(delay)
 	await timer.timeout
 	if not is_inside_tree():
 		return
 	if ResourceLoader.exists(GameState.SCENE_REPORTE):
-		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)
+		AudioFX.transition_to_scene(GameState.SCENE_REPORTE)

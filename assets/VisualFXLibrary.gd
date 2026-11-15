@@ -357,3 +357,154 @@ static func create_spherical_starfield(parent: Node3D, count: int = 850, radius:
 	mmi.multimesh = mm
 	rig.add_child(mmi)
 	return rig
+
+
+static func create_terrain_ground(parent: Node3D, size: Vector3, low_col: Color, high_col: Color, rough: float, noise_key: String) -> MeshInstance3D:
+	var visual := MeshInstance3D.new()
+	visual.name = "TerrenoSuperficie"
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.subdivide_width = 72
+	mesh.subdivide_depth = 8
+	visual.mesh = mesh
+	visual.material_override = make_terrain_shader_material(low_col, high_col, rough, 0.28, noise_key)
+	parent.add_child(visual)
+	return visual
+
+
+static func create_displaced_rocks(parent: Node3D, count: int, x_min: float, x_max: float, avoid_x: float, avoid_radius: float, base_col: Color, seed_val: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var rock_mat := make_textured_pbr(base_col, 0.04, 0.94, Color.BLACK, 0.0, "rock_%d" % seed_val, 0.22, 3.2, 0.55, Vector3(2.0, 2.0, 2.0), true)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_val + 77
+	noise.frequency = 0.85
+
+	for i in range(count):
+		var rx := rng.randf_range(x_min, x_max)
+		if absf(rx - avoid_x) < avoid_radius:
+			continue
+		var rad := rng.randf_range(0.42, 1.35)
+		var sphere := SphereMesh.new()
+		sphere.radius = rad
+		sphere.height = rad * rng.randf_range(1.1, 1.65)
+		sphere.radial_segments = 12
+		sphere.rings = 6
+		var arrays := sphere.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for v_i in range(verts.size()):
+			var v := verts[v_i]
+			var n := 1.0 + 0.34 * noise.get_noise_3d(v.x + float(i) * 3.1, v.y * 1.4, v.z)
+			verts[v_i] = Vector3(v.x * n, v.y * clampf(n, 0.65, 1.25), v.z * n)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+
+		var arr_mesh := ArrayMesh.new()
+		arr_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var st := SurfaceTool.new()
+		st.create_from(arr_mesh, 0)
+		st.generate_normals()
+
+		var roca := MeshInstance3D.new()
+		roca.mesh = st.commit()
+		roca.position = Vector3(rx, 1.0 + rad * 0.22, rng.randf_range(-2.6, 2.2))
+		roca.rotation.y = rng.randf_range(0.0, TAU)
+		roca.material_override = rock_mat
+		parent.add_child(roca)
+
+
+static func create_landing_pad_visual(parent: Node3D, pad_pos: Vector3, radius: float, name_prefix: String = "Plataforma") -> Dictionary:
+	var pad := MeshInstance3D.new()
+	pad.name = name_prefix
+	var pad_box := BoxMesh.new()
+	pad_box.size = Vector3(radius * 2.0, 0.16, 2.8)
+	pad.mesh = pad_box
+	pad.position = pad_pos
+	var pad_mat := make_textured_pbr(Color("#1A2029"), 0.42, 0.58, Color("#0E7490"), 0.14, "pad_deck", 0.25, 1.8, 0.3, Vector3(3.0, 1.0, 2.0), false)
+	pad.material_override = pad_mat
+	parent.add_child(pad)
+
+	# Dark rim border + glowing H deck inlay
+	var mark_mat := make_textured_pbr(Color("#38BDF8"), 0.2, 0.4, Color("#0284C7"), 0.55, "pad_mark", 0.2, 1.0, 0.1)
+	for bar_cfg in [
+		[Vector3(-0.65, pad_pos.y + 0.085, 0.0), Vector3(0.22, 0.02, 1.55)],
+		[Vector3(0.65, pad_pos.y + 0.085, 0.0), Vector3(0.22, 0.02, 1.55)],
+		[Vector3(0.0, pad_pos.y + 0.085, 0.0), Vector3(1.15, 0.02, 0.24)]
+	]:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = bar_cfg[1]
+		m.mesh = bm
+		m.position = pad_pos - Vector3(0.0, pad_pos.y, 0.0) + bar_cfg[0]
+		m.material_override = mark_mat
+		parent.add_child(m)
+
+	var beacon_mats: Array[StandardMaterial3D] = []
+	for bx in [pad_pos.x - radius + 0.25, pad_pos.x + radius - 0.25]:
+		for bz in [-0.95, 0.95]:
+			var beacon := MeshInstance3D.new()
+			var orb := SphereMesh.new()
+			orb.radius = 0.16
+			orb.height = 0.32
+			beacon.mesh = orb
+			beacon.position = Vector3(bx, pad_pos.y + 0.22, bz)
+			var b_mat := make_textured_pbr(Color(0.22, 0.92, 0.72), 0.15, 0.25, Color(0.2, 0.92, 0.72), 1.6)
+			beacon.material_override = b_mat
+			beacon_mats.append(b_mat)
+			parent.add_child(beacon)
+
+	return {"pad": pad, "pad_mat": pad_mat, "beacon_mats": beacon_mats}
+
+
+static func create_earth_backdrop(parent: Node3D, pos: Vector3, radius: float, node_name: String = "TierraVisual") -> Dictionary:
+	var rig := Node3D.new()
+	rig.name = node_name
+	rig.position = pos
+	parent.add_child(rig)
+
+	var surf := MeshInstance3D.new()
+	surf.name = "Planeta"
+	surf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sp := SphereMesh.new()
+	sp.radius = radius
+	sp.height = radius * 2.0
+	sp.radial_segments = 48
+	sp.rings = 24
+	surf.mesh = sp
+	var earth_mat := make_textured_pbr(Color(0.12, 0.42, 0.85), 0.06, 0.58, Color(0.06, 0.22, 0.52), 0.42, "earth_continents", 0.075, 1.8, 0.35, Vector3(2.0, 1.0, 1.0), false)
+	surf.material_override = earth_mat
+	rig.add_child(surf)
+
+	var clouds := MeshInstance3D.new()
+	clouds.name = "Nubes"
+	clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cl := SphereMesh.new()
+	cl.radius = radius * 1.015
+	cl.height = radius * 2.03
+	cl.radial_segments = 40
+	cl.rings = 20
+	clouds.mesh = cl
+	var cloud_tex: Texture2D = get_noise_pair("earth_clouds", 0.08, 1.0, 911, false, 128)["height"]
+	var cl_mat := StandardMaterial3D.new()
+	cl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cl_mat.albedo_color = Color(0.92, 0.96, 1.0, 0.28)
+	cl_mat.albedo_texture = cloud_tex
+	cl_mat.emission_enabled = true
+	cl_mat.emission = Color(0.25, 0.36, 0.55)
+	cl_mat.emission_energy_multiplier = 0.25
+	clouds.material_override = cl_mat
+	rig.add_child(clouds)
+
+	var atmo := MeshInstance3D.new()
+	atmo.name = "Atmosfera"
+	atmo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var am := SphereMesh.new()
+	am.radius = radius * 1.06
+	am.height = radius * 2.12
+	am.radial_segments = 40
+	am.rings = 20
+	atmo.mesh = am
+	atmo.material_override = make_atmosphere_shell(Color(0.28, 0.68, 1.0), 3.0, 1.25)
+	rig.add_child(atmo)
+
+	return {"rig": rig, "clouds": clouds}
+

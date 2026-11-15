@@ -118,7 +118,7 @@ func _cargar_reporte() -> void:
 		var estado_patas := GameState.tr_es_en("Intactas", "Intact") if (patas_eq and patas_int) else (GameState.tr_es_en("Rotas en impacto", "Broken on impact") if patas_eq else GameState.tr_es_en("No equipadas", "Not equipped"))
 		var en_plat := bool(resumen.get("en_plataforma", false))
 		detalle_mision = GameState.tr_es_en(
-			"Velocidad de Alunizaje: %.2f m/s | Patas: %s | Plataforma: %s | Duración: %s" % [
+			"Velocidad de Alunizaje: %.2f m/s | Estado Patas: %s | Plataforma: %s | Duración: %s" % [
 				vel_alunizaje,
 				estado_patas,
 				"En zona segura" if en_plat else "Fuera de zona / Sin contacto",

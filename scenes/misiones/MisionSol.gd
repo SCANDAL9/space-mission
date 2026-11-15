@@ -8,6 +8,7 @@ extends Node3D
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -40,7 +41,9 @@ var _auto_enfriando: bool = false
 
 
 func _ready() -> void:
+	VisualFX.apply_world_environment(get_node_or_null("WorldEnvironment") as WorldEnvironment, "sol")
 	_inicializar_gamestate()
+	_configurar_sol_visual()
 	_crear_campo_estrellas_y_perihelio()
 	_instanciar_jugador()
 	_instanciar_hud()
@@ -93,42 +96,27 @@ func _inicializar_gamestate() -> void:
 	GameState.stats_actualizados.emit()
 
 
+func _configurar_sol_visual() -> void:
+	if sol_estrella != null:
+		sol_estrella.position = SOL_POS
+		sol_estrella.material_override = VisualFX.make_solar_plasma_material(2.15)
+	if corona_solar != null:
+		corona_solar.material_override = VisualFX.make_solar_corona_material()
+
+
 func _crear_campo_estrellas_y_perihelio() -> void:
-	var starfield := MultiMeshInstance3D.new()
-	starfield.name = "CampoEstrellas"
-
-	var star_mesh := SphereMesh.new()
-	star_mesh.radius = 0.055
-	star_mesh.height = 0.11
-	star_mesh.radial_segments = 6
-	star_mesh.rings = 4
-	var star_mat := PartMeshFactoryScript.make_material(Color(1.0, 0.94, 0.85), 0.0, 1.0, Color(1.0, 0.88, 0.7), 1.4)
-	star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	star_mesh.material = star_mat
-
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = star_mesh
-	mm.instance_count = 130
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20180812
-	for i in range(mm.instance_count):
-		var pos := Vector3(rng.randf_range(-46.0, 46.0), rng.randf_range(-18.0, 32.0), rng.randf_range(-46.0, -25.0))
-		var sc := rng.randf_range(0.5, 1.4)
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * sc), pos))
-	starfield.multimesh = mm
-	add_child(starfield)
+	VisualFX.create_spherical_starfield(self, 780, 155.0, 20180812, true)
 
 	# Balizas de órbita de perihelio (corona observable alrededor de Y=11.5)
 	perihelion_mats.clear()
 	for x_off in [-6.5, 0.0, 6.5]:
 		var marker := MeshInstance3D.new()
 		var orb := SphereMesh.new()
-		orb.radius = 0.24
-		orb.height = 0.48
+		orb.radius = 0.22
+		orb.height = 0.44
 		marker.mesh = orb
 		marker.position = Vector3(x_off, ZONA_PERIHELIO.y, -0.5)
-		var mat := PartMeshFactoryScript.make_material(Color(1.0, 0.78, 0.25), 0.1, 0.2, Color(1.0, 0.72, 0.2), 1.9)
+		var mat := VisualFX.make_textured_pbr(Color(1.0, 0.78, 0.28), 0.25, 0.25, Color(1.0, 0.72, 0.2), 1.45)
 		marker.material_override = mat
 		perihelion_mats.append(mat)
 		add_child(marker)
@@ -188,8 +176,10 @@ func get_perihelion_position() -> Vector3:
 
 func _physics_process(delta: float) -> void:
 	_pulse_time += delta
+	if sol_estrella != null:
+		sol_estrella.rotate_y(delta * 0.045)
 	if corona_solar != null:
-		var sc := 1.0 + 0.03 * sin(_pulse_time * 3.0)
+		var sc := 1.0 + 0.028 * sin(_pulse_time * 2.6)
 		corona_solar.scale = Vector3.ONE * sc
 
 	if mision_terminada or jugador == null:
@@ -462,13 +452,16 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	)
 
 
-func _on_mision_finalizada(_exito: bool, _resumen: Dictionary) -> void:
+func _on_mision_finalizada(exito: bool, resumen: Dictionary) -> void:
 	mision_terminada = true
+	if hud_instance != null and hud_instance.has_method("mostrar_banner_resultado"):
+		hud_instance.mostrar_banner_resultado(exito, str(resumen.get("motivo", "")))
 	if not is_inside_tree():
 		return
-	var timer := get_tree().create_timer(1.8)
+	var delay := 0.25 if DisplayServer.get_name() == "headless" else 1.2
+	var timer := get_tree().create_timer(delay)
 	await timer.timeout
 	if not is_inside_tree():
 		return
 	if ResourceLoader.exists(GameState.SCENE_REPORTE):
-		get_tree().change_scene_to_file(GameState.SCENE_REPORTE)
+		AudioFX.transition_to_scene(GameState.SCENE_REPORTE)

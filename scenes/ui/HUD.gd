@@ -253,11 +253,11 @@ func _refrescar_telemetria() -> void:
 		var rep_desp := bool(oscuro.get("repetidor_desplegado", false))
 		var rep_los := bool(oscuro.get("repetidor_en_linea_vista", false))
 		if rep_los:
-			_lbl_estacion_com.text = GameState.tr_es_en("REP: ÓRBITA OK", "RELAY: ORBIT OK")
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: EN ÓRBITA (OK)", "RELAY: IN ORBIT (OK)")
 		elif rep_desp:
-			_lbl_estacion_com.text = GameState.tr_es_en("REP: SIN LoS", "RELAY: NO LoS")
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: TARDÍO (SIN LoS)", "RELAY: LATE (NO LoS)")
 		elif rep_eq:
-			_lbl_estacion_com.text = GameState.tr_es_en("REP: [R] ÓRBITA", "RELAY: [R] ORBIT")
+			_lbl_estacion_com.text = GameState.tr_es_en("REP: PULSA [R]", "RELAY: PRESS [R]")
 		else:
 			_lbl_estacion_com.text = GameState.tr_es_en("REP: AUSENTE", "RELAY: MISSING")
 	elif es_sol:
@@ -307,7 +307,7 @@ func _refrescar_telemetria() -> void:
 		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: --- | SEÑAL: 0%", "TEMP: --- | SIG: 0%")
 		_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 	else:
-		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: %.0f°C | SEÑ: %.0f%%" % [temp, senal], "TEMP: %.0f°C | SIG: %.0f%%" % [temp, senal])
+		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal], "TEMP: %.0f°C | SIG: %.0f%%" % [temp, senal])
 		if (es_sol or es_marte) and temp >= 750.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 		elif (es_sol or es_marte) and temp >= 450.0:
