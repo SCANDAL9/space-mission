@@ -27,7 +27,7 @@ func _init() -> void:
 	_check(gs.has_signal("mision_finalizada"), "Falta señal mision_finalizada")
 
 	# Verificar catálogo base, módulos ISS y patas de aterrizaje Luna
-	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "radiador_termico", "espectrometro", "satelite_rep", "rcs_fino", "patas_aterrizaje", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
+	for req_id in ["motor_quimico", "motor_ionico", "tanque_std", "panel_solar", "bateria_li", "escudo_carbono", "radiador_termico", "paracaidas_supersonico", "computadora_vuelo", "espectrometro", "satelite_rep", "rcs_fino", "patas_aterrizaje", "modulo_iss_energia", "modulo_iss_habitacion", "modulo_iss_laboratorio"]:
 		_check(gs.catalogo_piezas.has(req_id), "Falta pieza %s en catalogo_piezas" % req_id)
 
 	# Verificar telemetría requerida
@@ -97,6 +97,24 @@ func _init() -> void:
 	_check(bool(stats_sol["tiene_escudo_frontal"]) and bool(stats_sol["tiene_radiador"]), "Preset Sol debe tener Escudo Frontal y Radiadores")
 	_check(float(stats_sol["enfriamiento_total"]) >= 50.0, "Preset Sol debe tener >= 50 C/s de disipación")
 
+	# Verificar configuración, latencia y preset Misión 4 (Descenso en Marte)
+	gs.configurar_mision("marte")
+	_check(gs.mision_actual == "marte", "mision_actual debe ser 'marte'")
+	_check(gs.presupuesto_max == 13500, "presupuesto_max Marte debe ser 13500")
+	_check(is_equal_approx(gs.masa_maxima, 3000.0), "masa_maxima Marte debe ser 3000.0")
+	gs.establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
+		{"id_pieza": "motor_quimico", "grid_pos": Vector2i(0, -1)},
+		{"id_pieza": "tanque_std", "grid_pos": Vector2i(0, 1)}
+	])
+	var stats_sin_pc: Dictionary = gs.calcular_estadisticas_nave()
+	_check(is_equal_approx(float(stats_sin_pc["latencia_entrada_seg"]), 1.5), "Marte sin computadora debe tener latencia base de 1.5s")
+	gs.cargar_preset_marte()
+	var stats_marte: Dictionary = gs.preparar_vuelo()
+	_check(stats_marte["es_valida"] == true, "Preset Marte debe ser válido: %s" % str(stats_marte["errores"]))
+	_check(bool(stats_marte["tiene_paracaidas"]) and bool(stats_marte["tiene_computadora"]) and bool(stats_marte["tiene_escudo"]) and bool(stats_marte["tiene_patas"]), "Preset Marte debe incluir paracaídas, computadora, escudo y patas")
+	_check(float(stats_marte["latencia_entrada_seg"]) <= 0.55, "Computadora de Vuelo debe reducir latencia en Marte a <= 0.55s")
+
 	# Verificar presupuesto excedido
 	for pos in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, -1)]:
 		gs.piezas_instaladas.append({"id_pieza": "satelite_rep", "grid_pos": pos})
@@ -118,6 +136,14 @@ func _init() -> void:
 	_check(rad_visual != null and rad_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para radiador_termico")
 	if rad_visual != null:
 		rad_visual.free()
+	var para_visual: Node3D = factory_script.create_part_visual("paracaidas_supersonico")
+	_check(para_visual != null and para_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para paracaidas_supersonico")
+	if para_visual != null:
+		para_visual.free()
+	var pc_visual: Node3D = factory_script.create_part_visual("computadora_vuelo")
+	_check(pc_visual != null and pc_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para computadora_vuelo")
+	if pc_visual != null:
+		pc_visual.free()
 	gs.free()
 
 	if _failures > 0:
