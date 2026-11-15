@@ -1,0 +1,45 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/misiones/MisionLanzamiento.gd" id="1_launch"]
+
+[sub_resource type="Environment" id="Environment_earth"]
+background_mode = 1
+background_color = Color(0.14, 0.34, 0.62, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.58, 0.78, 1)
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.38
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pad"]
+size = Vector3(88, 2, 8)
+
+[sub_resource type="SphereMesh" id="SphereMesh_moon"]
+radius = 1.6
+height = 3.2
+
+[node name="MisionLanzamiento" type="Node3D"]
+script = ExtResource("1_launch")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_earth")
+
+[node name="SolTierra" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 18, 28, 16)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 2.15
+shadow_enabled = true
+
+[node name="PlataformaTierra" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+
+[node name="ColisionPad" type="CollisionShape3D" parent="PlataformaTierra"]
+shape = SubResource("BoxShape3D_pad")
+
+[node name="LunaLejana" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 48, -36)
+mesh = SubResource("SphereMesh_moon")
+
+[node name="FallbackCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.985, 0.17, 0, -0.17, 0.985, 0, 6.5, 22)
+fov = 54.0

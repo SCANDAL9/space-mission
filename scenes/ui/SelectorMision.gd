@@ -1,19 +1,30 @@
 extends Control
 
 ## Mission selector screen (run/main_scene) for Odisea Orbital.
-## Lists all 5 missions from GameState.MISIONES_CONFIG with aerospace cards,
-## rank badges, vector mission icons, full keyboard/gamepad focus navigation, and SFX.
+## Lists all 7 campaign missions from GameState.MISIONES_CONFIG with aerospace cards,
+## rank badges, vector mission icons, Sandbox toggle, Orbital Depot count, and SFX.
 
-const ORDEN_MISIONES: Array[String] = ["luna", "lado_oscuro", "sol", "marte", "iss"]
+const ORDEN_MISIONES: Array[String] = [
+	"lanzamiento",
+	"iss",
+	"luna",
+	"lado_oscuro",
+	"marte",
+	"sol",
+	"retorno_tierra"
+]
 const OrbitalThemeScript := preload("res://assets/ui/OrbitalTheme.gd")
 const OrbitalIconsScript := preload("res://assets/ui/OrbitalIcons.gd")
+const OrbitalDepotManagerScript := preload("res://core/OrbitalDepotManager.gd")
 
 const MISSION_ACCENTS: Dictionary = {
+	"lanzamiento": Color("#22D3EE"),
+	"iss": Color("#10B981"),
 	"luna": Color("#38BDF8"),
 	"lado_oscuro": Color("#818CF8"),
-	"sol": Color("#F59E0B"),
 	"marte": Color("#FB7185"),
-	"iss": Color("#10B981")
+	"sol": Color("#F59E0B"),
+	"retorno_tierra": Color("#60A5FA")
 }
 
 @onready var _destacada_box: VBoxContainer = %DestacadaBox
@@ -25,6 +36,7 @@ const MISSION_ACCENTS: Dictionary = {
 @onready var _sci_badge: Label = %SciBadge
 @onready var _label_proximas: Label = %LabelProximas
 @onready var _footer_hint: Label = %FooterHint
+@onready var _btn_sandbox: Button = %BtnSandboxSelector
 @onready var _btn_modo_piloto: Button = %BtnModoPiloto
 @onready var _btn_idioma: Button = %BtnIdioma
 @onready var _btn_ajustes: Button = %BtnAjustes
@@ -36,6 +48,7 @@ func _ready() -> void:
 	_estado_label.text = ""
 	_aplicar_estilo_header()
 
+	_btn_sandbox.pressed.connect(_on_btn_sandbox_pressed)
 	_btn_idioma.pressed.connect(_on_btn_idioma_pressed)
 	_btn_modo_piloto.pressed.connect(_on_btn_modo_piloto_pressed)
 	_btn_ajustes.pressed.connect(_on_btn_ajustes_pressed)
@@ -43,6 +56,8 @@ func _ready() -> void:
 		GameState.idioma_cambiado.connect(_on_idioma_cambiado)
 	if not GameState.modo_piloto_cambiado.is_connected(_on_modo_piloto_cambiado):
 		GameState.modo_piloto_cambiado.connect(_on_modo_piloto_cambiado)
+	if GameState.has_signal("campana_actualizada") and not GameState.campana_actualizada.is_connected(_on_campana_actualizada):
+		GameState.campana_actualizada.connect(_on_campana_actualizada)
 
 	_actualizar_textos_estaticos()
 	_construir_tarjetas()
@@ -72,6 +87,13 @@ func _conectar_foco_inicial() -> void:
 		_action_buttons[0].grab_focus()
 
 
+func _on_btn_sandbox_pressed() -> void:
+	AudioFX.play_ui("click")
+	GameState.alternar_modo_sandbox()
+	_actualizar_textos_estaticos()
+	_construir_tarjetas()
+
+
 func _on_btn_idioma_pressed() -> void:
 	AudioFX.play_ui("click")
 	GameState.alternar_idioma()
@@ -96,6 +118,22 @@ func _on_modo_piloto_cambiado(_nuevo_modo: String) -> void:
 	_actualizar_boton_modo_piloto()
 
 
+func _on_campana_actualizada() -> void:
+	_actualizar_textos_estaticos()
+	_construir_tarjetas()
+
+
+func _actualizar_boton_sandbox() -> void:
+	if _btn_sandbox == null:
+		return
+	if GameState.modo_sandbox:
+		_btn_sandbox.text = GameState.tr_es_en("Sandbox: ON", "Sandbox: ON")
+		OrbitalThemeScript.apply_button_variant(_btn_sandbox, "warning")
+	else:
+		_btn_sandbox.text = GameState.tr_es_en("Sandbox: OFF", "Sandbox: OFF")
+		OrbitalThemeScript.apply_button_variant(_btn_sandbox, "ghost")
+
+
 func _actualizar_boton_modo_piloto() -> void:
 	if _btn_modo_piloto == null:
 		return
@@ -114,6 +152,7 @@ func _actualizar_textos_estaticos() -> void:
 	_btn_idioma.text = GameState.tr_es_en("ES → EN", "EN → ES")
 	_btn_ajustes.text = GameState.tr_ui("btn_settings")
 	_actualizar_boton_modo_piloto()
+	_actualizar_boton_sandbox()
 	if _titulo_label != null:
 		_titulo_label.text = GameState.tr_es_en("ODISEA ORBITAL", "ORBITAL ODYSSEY")
 	if _subtitulo_label != null:
@@ -123,11 +162,16 @@ func _actualizar_textos_estaticos() -> void:
 		)
 	if _badge_label != null:
 		_badge_label.text = GameState.tr_es_en(
-			"Campaña Completa Activa: 5 / 5 Misiones",
-			"Full Campaign Active: 5 / 5 Missions"
+			"Campaña Completa Activa: 7 / 7 Misiones",
+			"Full Campaign Active: 7 / 7 Missions"
 		)
 	if _sci_badge != null:
-		_sci_badge.text = GameState.tr_ui("sel_total_science", [GameState.ciencia_acumulada])
+		var depots_n: int = OrbitalDepotManagerScript.listar_estaciones().size()
+		_sci_badge.text = "%s · %s: %d" % [
+			GameState.tr_ui("sel_total_science", [GameState.ciencia_acumulada]),
+			GameState.tr_es_en("Depots", "Depots"),
+			depots_n
+		]
 	if _label_proximas != null:
 		_label_proximas.text = GameState.tr_es_en(
 			"Campaña Completa (Próximas Misiones)",
@@ -259,18 +303,24 @@ func _crear_tarjeta(id_mision: String, cfg: Dictionary, habilitada: bool, es_des
 	var limites := Label.new()
 	limites.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	OrbitalThemeScript.apply_mono(limites, 12 if es_destacada else 11)
-	limites.text = GameState.tr_es_en(
-		"$%d · %.0f kg · %.2f m/s²" % [
-			int(cfg.get("presupuesto_max", 0)),
-			float(cfg.get("masa_maxima", 0.0)),
-			float(cfg.get("gravedad", 0.0))
-		],
-		"$%d · %.0f kg · %.2f m/s²" % [
-			int(cfg.get("presupuesto_max", 0)),
-			float(cfg.get("masa_maxima", 0.0)),
-			float(cfg.get("gravedad", 0.0))
-		]
-	)
+	if GameState.modo_sandbox:
+		limites.text = GameState.tr_es_en(
+			"SANDBOX · Ilimitado · %.2f m/s²" % float(cfg.get("gravedad", 0.0)),
+			"SANDBOX · Unlimited · %.2f m/s²" % float(cfg.get("gravedad", 0.0))
+		)
+	else:
+		limites.text = GameState.tr_es_en(
+			"$%d · %.0f kg · %.2f m/s²" % [
+				int(cfg.get("presupuesto_max", 0)),
+				float(cfg.get("masa_maxima", 0.0)),
+				float(cfg.get("gravedad", 0.0))
+			],
+			"$%d · %.0f kg · %.2f m/s²" % [
+				int(cfg.get("presupuesto_max", 0)),
+				float(cfg.get("masa_maxima", 0.0)),
+				float(cfg.get("gravedad", 0.0))
+			]
+		)
 	limites.add_theme_color_override("font_color", accent.lightened(0.28) if habilitada else OrbitalThemeScript.PALETTE["text_muted"])
 	limites.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bottom.add_child(limites)

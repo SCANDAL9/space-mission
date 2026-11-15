@@ -76,7 +76,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.063, 0.725, 0.506, 1)
 theme_override_font_sizes/font_size = 13
-text = "Campaña: 5 / 5 Misiones"
+text = "Campaña: 7 / 7 Misiones"
 
 [node name="SciBadge" type="Label" parent="Margen/RootVBox/Header/RightHeaderVBox/MetaBox"]
 unique_name_in_owner = true
@@ -84,12 +84,19 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.22, 0.741, 0.973, 1)
 theme_override_font_sizes/font_size = 13
-text = "Ciencia Total: 0"
+text = "Ciencia Total: 0 · Depots: 0"
 
 [node name="ActionsBox" type="HBoxContainer" parent="Margen/RootVBox/Header/RightHeaderVBox"]
 layout_mode = 2
 alignment = 2
 theme_override_constants/separation = 8
+
+[node name="BtnSandboxSelector" type="Button" parent="Margen/RootVBox/Header/RightHeaderVBox/ActionsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(118, 34)
+layout_mode = 2
+focus_mode = 2
+text = "Sandbox: OFF"
 
 [node name="BtnModoPiloto" type="Button" parent="Margen/RootVBox/Header/RightHeaderVBox/ActionsBox"]
 unique_name_in_owner = true

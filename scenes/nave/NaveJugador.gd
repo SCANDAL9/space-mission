@@ -317,6 +317,7 @@ func _eject_parts_as_debris(part_list: Array[Dictionary], impulse_vel: Vector3) 
 
 	rb.mass = maxf(20.0, total_m)
 	get_parent().add_child(rb)
+	rb.add_collision_exception_with(self)
 	rb.global_position = global_position
 	rb.global_rotation = global_rotation
 	created.append(rb)

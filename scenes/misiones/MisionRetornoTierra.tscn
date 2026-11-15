@@ -1,0 +1,46 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/misiones/MisionRetornoTierra.gd" id="1_ret"]
+
+[sub_resource type="Environment" id="Environment_ret"]
+background_mode = 1
+background_color = Color(0.02, 0.04, 0.09, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.54, 0.76, 1)
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.42
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tierra_col"]
+size = Vector3(54, 2, 12)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_oceano"]
+size = Vector2(58, 18)
+subdivide_width = 24
+subdivide_depth = 8
+
+[node name="MisionRetornoTierra" type="Node3D"]
+script = ExtResource("1_ret")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_ret")
+
+[node name="SolReentrada" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.321394, 0.55667, 0, 0.866025, 0.5, -0.642788, -0.383022, 0.663414, 18, 28, 16)
+light_color = Color(1, 0.94, 0.86, 1)
+light_energy = 2.15
+shadow_enabled = true
+
+[node name="TierraFirme" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, -1, 0)
+
+[node name="ColisionSuelo" type="CollisionShape3D" parent="TierraFirme"]
+shape = SubResource("BoxShape3D_tierra_col")
+
+[node name="OceanoMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27, 0.05, 0)
+mesh = SubResource("PlaneMesh_oceano")
+
+[node name="FallbackCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.985, 0.17, 0, -0.17, 0.985, 0, 8, 22)
+fov = 54.0

@@ -14,6 +14,8 @@ const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 const OrbitalPhysicsScript := preload("res://core/OrbitalPhysics2D5.gd")
 const RocketSolverScript := preload("res://core/RocketSolver.gd")
 const VFXPoolScript := preload("res://core/VFXPool3D.gd")
+const SurfaceRoverEVAScript := preload("res://core/SurfaceRoverEVA.gd")
+const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
 
 const TRAJECTORY_POINTS: int = 24
 const TRAJECTORY_STEP_SEC: float = 0.25
@@ -57,6 +59,7 @@ var _comando_diferido_actual: Dictionary = {
 }
 var _sfx_ignicion_emitida: bool = false
 var _was_main_active: bool = false
+var _rover_eva: Node = null
 
 
 func configurar_propulsion(nave: RigidBody3D) -> void:
@@ -66,9 +69,27 @@ func configurar_propulsion(nave: RigidBody3D) -> void:
 		throttle = 1.0
 	GameState.telemetria["throttle"] = throttle
 	sas_mode = str(GameState.telemetria.get("sas_mode", "stability"))
+	GameState.telemetria["vehiculo_activo"] = "nave"
 	_leer_capacidades_de_gamestate()
 	_preparar_linea_trayectoria()
 	_preparar_reticula_impacto()
+	_asegurar_rover_eva()
+
+
+func _asegurar_rover_eva() -> void:
+	if _nave == null:
+		return
+	if _rover_eva == null or not is_instance_valid(_rover_eva):
+		_rover_eva = SurfaceRoverEVAScript.new()
+		_rover_eva.name = "SurfaceRoverEVA"
+		add_child(_rover_eva)
+		_rover_eva.vehiculo_cambiado.connect(func(activo: String):
+			GameState.telemetria["vehiculo_activo"] = activo
+			GameState.stats_actualizados.emit()
+		)
+	var m_cfg: Dictionary = GameState.MISIONES_CONFIG.get(GameState.mision_actual, {})
+	var g_val := float(m_cfg.get("gravedad", 1.62))
+	_rover_eva.setup(_nave, 0.0, g_val)
 
 
 func reconfigurar_etapas() -> void:
@@ -276,6 +297,95 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif ke.keycode == KEY_BRACKETRIGHT:
 			throttle = clampf(throttle + 0.15, 0.0, 1.0)
 			GameState.telemetria["throttle"] = throttle
+		elif ke.keycode == KEY_B:
+			toggle_rover_o_muestra()
+			get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_U:
+			toggle_eva_o_reparar()
+			get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_J:
+			trasvasar_o_desplegar_depot()
+			get_viewport().set_input_as_handled()
+
+
+func toggle_rover_o_muestra() -> void:
+	_asegurar_rover_eva()
+	if _rover_eva == null:
+		return
+	if not _rover_eva.tiene_bahia_rover():
+		GameState.emitir_alerta(GameState.tr_es_en("Requiere Bahía Rover instalada para desplegar [B].", "Requires mounted Rover Bay to deploy [B]."), "warning")
+		return
+	if _rover_eva.rover_body == null or not is_instance_valid(_rover_eva.rover_body):
+		_rover_eva.desplegar_rover()
+		var mlb := get_node_or_null("/root/MissionLogBus")
+		if mlb != null and mlb.has_method("registrar"):
+			mlb.registrar("SYSTEM", GameState.tr_es_en("Rover planetario desplegado en superficie.", "Planetary Rover deployed onto surface."))
+	elif _rover_eva.vehiculo_activo == "rover":
+		var sci: int = int(_rover_eva.recolectar_muestra_rover())
+		if sci == 0:
+			_rover_eva.alternar_vehiculo_activo("nave")
+	else:
+		_rover_eva.alternar_vehiculo_activo("rover")
+
+
+func toggle_eva_o_reparar() -> void:
+	_asegurar_rover_eva()
+	if _rover_eva == null:
+		return
+	if not _rover_eva.tiene_capacidad_eva():
+		GameState.emitir_alerta(GameState.tr_es_en("Requiere Esclusa EVA o Cápsula Tripulada [U].", "Requires EVA Airlock or Crewed Pod [U]."), "warning")
+		return
+	if _rover_eva.eva_body == null or not is_instance_valid(_rover_eva.eva_body):
+		_rover_eva.desplegar_eva()
+		var mlb := get_node_or_null("/root/MissionLogBus")
+		if mlb != null and mlb.has_method("registrar"):
+			mlb.registrar("SYSTEM", GameState.tr_es_en("Astronauta EVA salió por escotilla.", "EVA Astronaut exited airlock."))
+	elif _rover_eva.vehiculo_activo == "eva":
+		var res: Dictionary = _rover_eva.reparar_pieza_cercana_eva()
+		if bool(res.get("ok", false)):
+			var mlb2 := get_node_or_null("/root/MissionLogBus")
+			if mlb2 != null and mlb2.has_method("registrar"):
+				mlb2.registrar("REPAIR", GameState.tr_es_en("Soldadura EVA reparó pieza a %.0f%%." % float(res.get("salud", 75.0)), "EVA weld repaired part to %.0f%%." % float(res.get("salud", 75.0))))
+		else:
+			_rover_eva.alternar_vehiculo_activo("nave")
+	else:
+		_rover_eva.alternar_vehiculo_activo("eva")
+
+
+func trasvasar_o_desplegar_depot() -> Dictionary:
+	if _nave == null:
+		return {"ok": false, "motivo": "no_ship"}
+	var deps := OrbitalDepotScript.listar_estaciones(GameState.mision_actual)
+	for dep in deps:
+		var did := str(dep.get("id", ""))
+		var res := OrbitalDepotScript.trasvasar_recursos(did, 0.5, _nave, GameState.telemetria)
+		if bool(res.get("ok", false)):
+			AudioFX.play_ui("confirm")
+			GameState.emitir_alerta(
+				GameState.tr_es_en("Trasvase orbital exitoso (+%.1f Comb, +%.1f Bat)." % [float(res.get("fuel_added", 0.0)), float(res.get("power_added", 0.0))], "Orbital transfer successful (+%.1f Fuel, +%.1f Bat)." % [float(res.get("fuel_added", 0.0)), float(res.get("power_added", 0.0))]),
+				"info"
+			)
+			var mlb := get_node_or_null("/root/MissionLogBus")
+			if mlb != null and mlb.has_method("registrar"):
+				mlb.registrar("RESOURCE", GameState.tr_es_en("Trasvase desde depósito orbital %s." % did, "Transferred resources from orbital depot %s." % did))
+			GameState.stats_actualizados.emit()
+			return res
+	if OrbitalDepotScript.tiene_capacidad_estacion(GameState.piezas_instaladas):
+		var dep_new := OrbitalDepotScript.guardar_estacion_en_orbita(
+			GameState.mision_actual,
+			Vector2(_nave.global_position.x, _nave.global_position.y),
+			GameState.piezas_instaladas,
+			float(GameState.telemetria.get("combustible", 0.0)),
+			float(GameState.telemetria.get("energia", 0.0))
+		)
+		var host := _nave.get_parent() as Node3D
+		if host != null:
+			OrbitalDepotScript.spawnear_depositos_en_mision(host, GameState.mision_actual)
+		AudioFX.play_ui("confirm")
+		GameState.emitir_alerta(GameState.tr_es_en("Depósito orbital desplegado y guardado [J].", "Orbital Depot deployed & persisted [J]."), "info")
+		return {"ok": true, "deployed": true, "depot": dep_new}
+	GameState.emitir_alerta(GameState.tr_es_en("No hay depósito cercano (<3.2 m, <0.7 m/s) ni módulo de estación.", "No nearby depot (<3.2 m, <0.7 m/s) or station core equipped."), "warning")
+	return {"ok": false, "motivo": "no_nearby_depot"}
 
 
 static func calcular_autopiloto_velocidad(nave: RigidBody3D, vel_deseada: Vector2, rot_objetivo_z: float = 0.0, fine: bool = false, usar_freno: bool = false, comp_gravedad: float = 0.0) -> Dictionary:
@@ -424,12 +534,13 @@ func _physics_process(delta: float) -> void:
 			GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 	else:
 		GameState.telemetria["autopiloto_ratio"] = clampf(float(GameState.telemetria.get("autopiloto_tiempo", 0.0)) / maxf(0.1, t_mision), 0.0, 1.0)
-		raw_main = Input.get_action_strength("thrust_main") * throttle
-		raw_rev = Input.get_action_strength("thrust_reverse")
-		raw_left = Input.get_action_strength("rcs_left")
-		raw_right = Input.get_action_strength("rcs_right")
-		raw_rot_l = Input.get_action_strength("rotate_left")
-		raw_rot_r = Input.get_action_strength("rotate_right")
+		if _rover_eva == null or _rover_eva.vehiculo_activo == "nave":
+			raw_main = Input.get_action_strength("thrust_main") * throttle
+			raw_rev = Input.get_action_strength("thrust_reverse")
+			raw_left = Input.get_action_strength("rcs_left")
+			raw_right = Input.get_action_strength("rcs_right")
+			raw_rot_l = Input.get_action_strength("rotate_left")
+			raw_rot_r = Input.get_action_strength("rotate_right")
 
 	var in_main := raw_main
 	var in_rev := raw_rev
@@ -542,7 +653,7 @@ func _physics_process(delta: float) -> void:
 			_nave.apply_central_force(fuerza_rcs_net)
 
 		if absf(rot_input) > 0.03:
-			var torque_rcs := rot_input * (_nave.mass * 1.45 * escala_rot)
+			var torque_rcs := rot_input * maxf(680.0, _nave.mass * 2.2) * escala_rot
 			_nave.apply_torque(Vector3(0.0, 0.0, torque_rcs))
 			rcs_level = maxf(rcs_level, absf(rot_input) * 0.6)
 
