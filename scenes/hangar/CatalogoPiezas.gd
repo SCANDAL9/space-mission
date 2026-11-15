@@ -25,7 +25,8 @@ const TIPO_A_CATEGORIA: Dictionary = {
 	"sensor": "Ciencia/Defensa",
 	"repetidor": "Ciencia/Defensa",
 	"antena": "Ciencia/Defensa",
-	"paracaidas": "Ciencia/Defensa"
+	"paracaidas": "Ciencia/Defensa",
+	"avionica": "Ciencia/Defensa"
 }
 
 var _catalogo_personalizado: Dictionary = {}
@@ -148,6 +149,14 @@ func formatear_resumen_corto(id_pieza: String) -> String:
 	var enf := float(datos.get("enfriamiento", 0.0))
 	if enf > 0.0:
 		partes.append("Disipa -%.0f°C/s" % enf)
+
+	var frenado := float(datos.get("frenado_aero", 0.0))
+	if frenado > 0.0:
+		partes.append("Aero %.0f" % frenado)
+
+	var lag_red := float(datos.get("reduccion_lag", 0.0))
+	if lag_red > 0.0:
+		partes.append("Lag -%.1fs" % lag_red)
 
 	return " | ".join(partes)
 

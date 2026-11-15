@@ -460,6 +460,8 @@ func _on_btn_preset_iss_pressed() -> void:
 		GameState.cargar_preset_lado_oscuro()
 	elif GameState.mision_actual == "sol":
 		GameState.cargar_preset_sol()
+	elif GameState.mision_actual == "marte":
+		GameState.cargar_preset_marte()
 	else:
 		GameState.cargar_preset_iss()
 
@@ -533,6 +535,8 @@ func _actualizar_encabezado_mision() -> void:
 			_btn_preset_iss.text = "Cargar Preset Lado Oscuro (Recomendado)"
 		elif GameState.mision_actual == "sol":
 			_btn_preset_iss.text = "Cargar Preset Sonda Solar (Recomendado)"
+		elif GameState.mision_actual == "marte":
+			_btn_preset_iss.text = "Cargar Preset Marte (Recomendado)"
 		else:
 			_btn_preset_iss.text = "Cargar Preset ISS (Diseño Recomendado)"
 
@@ -629,6 +633,10 @@ func _actualizar_metricas_y_validacion() -> void:
 	var patas_count := int(resumen.get("patas_count", 0))
 	var tiene_repetidor := bool(resumen.get("tiene_repetidor", false))
 	var tiene_escudo_frontal := bool(resumen.get("tiene_escudo_frontal", false))
+	var tiene_escudo := bool(resumen.get("tiene_escudo", false))
+	var tiene_paracaidas := bool(resumen.get("tiene_paracaidas", false))
+	var tiene_computadora := bool(resumen.get("tiene_computadora", false))
+	var latencia_seg := float(resumen.get("latencia_entrada_seg", 1.5))
 	var tiene_radiador := bool(resumen.get("tiene_radiador", false))
 	var enfriamiento := float(resumen.get("enfriamiento_total", 0.0))
 	var tiene_espectrometro := bool(resumen.get("tiene_espectrometro", false))
@@ -662,6 +670,12 @@ func _actualizar_metricas_y_validacion() -> void:
 		var esc_txt := "Escudo Frontal: SÍ" if tiene_escudo_frontal else "Escudo Frontal: FALTA (0,1)"
 		_lbl_modulos_iss.text = "%s  |  Radiadores: -%.0f°C/s" % [esc_txt, enfriamiento]
 		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if (tiene_escudo_frontal and tiene_radiador) else Color(1.0, 0.75, 0.25))
+	elif GameState.mision_actual == "marte":
+		_lbl_modulos_iss.visible = true
+		var para_txt := "Paracaídas: SÍ" if tiene_paracaidas else "Paracaídas: NO"
+		var comp_txt := "Lag %.1fs (Aviónica)" % latencia_seg if tiene_computadora else "Lag %.1fs (Sin PC)" % latencia_seg
+		_lbl_modulos_iss.text = "%s  |  %s" % [para_txt, comp_txt]
+		_lbl_modulos_iss.add_theme_color_override("font_color", Color(0.55, 0.95, 0.75) if (tiene_paracaidas and tiene_computadora) else Color(1.0, 0.75, 0.25))
 	else:
 		_lbl_modulos_iss.visible = false
 
@@ -699,6 +713,15 @@ func _actualizar_metricas_y_validacion() -> void:
 				mensajes.append("⚠ Sin Espectrómetro: el escaneo lateral en perihelio será más lento.")
 			if piezas_fragiles > 0:
 				mensajes.append("⚠ Piezas frágiles expuestas (%d): evita Paneles Solares cerca del Sol." % piezas_fragiles)
+		if GameState.mision_actual == "marte":
+			if not tiene_paracaidas:
+				mensajes.append("⚠ Sin Paracaídas Supersónico: la gravedad marciana (3.71 m/s²) exige frenado aerodinámico.")
+			if not tiene_computadora:
+				mensajes.append("⚠ Sin Computadora de Vuelo: tendrás Input Lag completo de %.1fs al pilotar." % latencia_seg)
+			if not tiene_escudo:
+				mensajes.append("⚠ Sin Escudo Térmico: el roce atmosférico calentará la nave durante la caída.")
+			if not tiene_patas:
+				mensajes.append("⚠ Sin Patas de Aterrizaje: el límite seguro en Marte baja a 2.5 m/s.")
 		_lbl_validacion.add_theme_color_override("font_color", Color(0.55, 0.96, 0.68) if mensajes.size() == 1 else Color(1.0, 0.82, 0.35))
 
 	_lbl_validacion.text = "\n".join(mensajes)
