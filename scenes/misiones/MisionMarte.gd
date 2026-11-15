@@ -9,6 +9,8 @@ extends Node3D
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
+const VFXPoolScript := preload("res://core/VFXPool3D.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -21,7 +23,7 @@ const VELOCIDAD_MAX_SIN_PATAS: float = 2.5
 const INCLINACION_MAX_RAD: float = 0.45
 const TIEMPO_ESTABILIZACION: float = 0.45
 const TEMP_CRITICA_MARTE: float = 1000.0
-const POSICION_INICIO_NAVE := Vector3(-2.5, 22.0, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-6.2, 22.0, 0.0)
 
 @onready var superficie_marte: StaticBody3D = $SuperficieMarte
 @onready var fallback_camera: Camera3D = $FallbackCamera
@@ -42,6 +44,7 @@ var _pulse_time: float = 0.0
 var _aviso_paracaidas_enviado: bool = false
 var _aviso_calor_enviado: bool = false
 var _tiempo_sobre_critica: float = 0.0
+var _paracaidas_etapa: String = "none"
 
 
 func _ready() -> void:
@@ -92,9 +95,11 @@ func _inicializar_gamestate() -> void:
 	_aviso_paracaidas_enviado = false
 	_aviso_calor_enviado = false
 	_tiempo_sobre_critica = 0.0
+	_paracaidas_etapa = "none"
 	GameState.luna_progreso["zona_objetivo"] = Vector2.ZERO
 	GameState.luna_progreso["aterrizado"] = false
 	GameState.marte_progreso["paracaidas_desplegado"] = false
+	GameState.marte_progreso["paracaidas_etapa"] = "none"
 	GameState.marte_progreso["despliegue_pendiente"] = false
 	GameState.marte_progreso["despliegue_timer"] = 0.0
 	GameState.marte_progreso["aterrizado"] = false
@@ -125,7 +130,8 @@ func _construir_terreno_y_pad() -> void:
 		0.92,
 		"mars_terrain"
 	)
-	VisualFX.create_displaced_rocks(superficie_marte, 22, -36.0, 36.0, 0.0, 5.2, Color(0.45, 0.18, 0.10), 19760720)
+	VisualFX.create_displaced_rocks(superficie_marte, 22, -36.0, 36.0, 0.0, 5.2, Color(0.45, 0.18, 0.10), 19760720, true)
+	OrbitalDepotScript.spawnear_depositos_en_mision(self, "marte")
 	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_marte, Vector3(0.0, 1.05, 0.0), RADIO_ZONA_SEGURA, "PlataformaJezero")
 	pad_mat = pad_info.get("pad_mat")
 	beacon_mats = pad_info.get("beacon_mats", [])
@@ -153,7 +159,7 @@ func _instanciar_jugador() -> void:
 	if jugador is RigidBody3D:
 		var rb := jugador as RigidBody3D
 		rb.gravity_scale = GRAVEDAD_MARTE / 9.8
-		rb.linear_velocity = Vector3(0.75, -2.2, 0.0)
+		rb.linear_velocity = Vector3(1.85, -1.65, 0.0)
 		rb.angular_velocity = Vector3.ZERO
 		rb.axis_lock_linear_z = true
 		rb.axis_lock_angular_x = true
@@ -169,7 +175,7 @@ func _crear_visual_paracaidas() -> void:
 		return
 	var anchor := Vector3(0.0, 1.2, 0.0)
 	for item in GameState.piezas_instaladas:
-		if item is Dictionary and str(item.get("id_pieza", "")) in ["paracaidas", "paracaidas_supersonico"]:
+		if item is Dictionary and str(item.get("id_pieza", "")) in ["paracaidas", "paracaidas_supersonico", "paracaidas_principal", "paracaidas_drogue"]:
 			var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
 			anchor = Vector3(float(gp.x) * 0.9, float(gp.y) * 0.9 + 0.38, 0.0)
 			break
@@ -265,12 +271,12 @@ func attempt_deploy_parachute(immediate: bool = false) -> Dictionary:
 	if not bool(GameState.marte_progreso.get("tiene_paracaidas", false)):
 		GameState.emitir_alerta(GameState.tr_es_en("No hay Paracaídas Supersónico equipado en esta nave.", "No Supersonic Parachute equipped on this ship."), "danger")
 		return {"deployed": false, "pending": false, "motivo": GameState.tr_es_en("Sin paracaídas equipado.", "No parachute equipped.")}
-	if bool(GameState.marte_progreso.get("paracaidas_desplegado", false)):
-		return {"deployed": true, "pending": false, "motivo": GameState.tr_es_en("Paracaídas ya desplegado.", "Parachute already deployed.")}
+	if _paracaidas_etapa == "main":
+		return {"deployed": true, "pending": false, "etapa": "main", "motivo": GameState.tr_es_en("Paracaídas ya desplegado.", "Parachute already deployed.")}
 
 	if immediate:
-		_activar_paracaidas_ahora()
-		return {"deployed": true, "pending": false, "motivo": GameState.tr_es_en("Paracaídas desplegado.", "Parachute deployed.")}
+		_activar_paracaidas_ahora(true)
+		return {"deployed": true, "pending": false, "etapa": _paracaidas_etapa, "motivo": GameState.tr_es_en("Paracaídas desplegado.", "Parachute deployed.")}
 
 	if not bool(GameState.marte_progreso.get("despliegue_pendiente", false)):
 		var retardo: float = float(GameState.marte_progreso.get("latencia_seg", 1.5)) * 0.5
@@ -280,27 +286,41 @@ func attempt_deploy_parachute(immediate: bool = false) -> Dictionary:
 	return {"deployed": false, "pending": true, "motivo": GameState.tr_es_en("Despliegue en tránsito Tierra-Marte.", "Deploy signal in Earth-Mars transit.")}
 
 
-func _activar_paracaidas_ahora() -> void:
+func _activar_paracaidas_ahora(force_main: bool = false) -> void:
+	var alt := get_altitud()
+	var etapa := "main" if (force_main or alt <= 8.5 or _paracaidas_etapa == "drogue") else "drogue"
+	_paracaidas_etapa = etapa
 	GameState.marte_progreso["despliegue_pendiente"] = false
 	GameState.marte_progreso["despliegue_timer"] = 0.0
 	GameState.marte_progreso["paracaidas_desplegado"] = true
+	GameState.marte_progreso["paracaidas_etapa"] = etapa
 	if paracaidas_visual != null:
 		paracaidas_visual.visible = true
 		paracaidas_visual.scale = Vector3(0.15, 0.25, 0.15)
+		var target_scale := Vector3.ONE if etapa == "main" else Vector3(0.56, 0.72, 0.56)
 		var tw := create_tween()
-		tw.tween_property(paracaidas_visual, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(paracaidas_visual, "scale", target_scale, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if jugador != null and jugador.has_method("set_camera_framing"):
 		jugador.set_camera_framing(Vector3(0.0, 0.9, 23.8), Vector3(0.0, 0.3, 0.0), 54.0)
-	AudioFX.play_ui("deploy")
+	if has_node("/root/AudioFX"):
+		get_node("/root/AudioFX").play_fx("chute_snap", -1.5 if etapa == "drogue" else 0.0)
 
-	var alt := get_altitud()
-	GameState.registrar_decision(
-		GameState.tr_es_en(
-			"Paracaídas Supersónico desplegado a %.1f m de altitud: frenado aerodinámico activado.",
-			"Supersonic Parachute deployed at %.1f m altitude: aerodynamic braking active."
-		) % alt
-	)
-	GameState.emitir_alerta(GameState.tr_es_en("¡Paracaídas desplegado! Frenado atmosférico activo.", "Parachute deployed! Atmospheric drag active."), "info")
+	if etapa == "drogue":
+		GameState.registrar_decision(
+			GameState.tr_es_en(
+				"Paracaídas Drogue abierto a %.1f m de altitud: estabilizando descenso antes de canopia principal.",
+				"Drogue chute deployed at %.1f m altitude: stabilizing descent prior to main canopy."
+			) % alt
+		)
+		GameState.emitir_alerta(GameState.tr_es_en("¡Drogue desplegado! Canopia principal armada a <= 8.5 m.", "Drogue chute out! Main canopy armed below 8.5 m."), "info")
+	else:
+		GameState.registrar_decision(
+			GameState.tr_es_en(
+				"Paracaídas Principal desplegado a %.1f m de altitud: frenado aerodinámico completo activo.",
+				"Main Parachute deployed at %.1f m altitude: full aerodynamic braking active."
+			) % alt
+		)
+		GameState.emitir_alerta(GameState.tr_es_en("¡Canopia principal abierta! Frenado máximo activo.", "Main canopy deployed! Full atmospheric drag active."), "info")
 	GameState.stats_actualizados.emit()
 
 
@@ -322,6 +342,8 @@ func _physics_process(delta: float) -> void:
 			GameState.marte_progreso["despliegue_timer"] = t_rest
 
 	var altitud := get_altitud()
+	if _paracaidas_etapa == "drogue" and altitud <= 8.5:
+		_activar_paracaidas_ahora(true)
 	var densidad_atm := clampf((ALTITUD_ATMOSFERA_TOPE - altitud) / ALTITUD_ATMOSFERA_TOPE, 0.0, 1.0)
 	GameState.marte_progreso["densidad_atm"] = densidad_atm
 
@@ -340,6 +362,12 @@ func _physics_process(delta: float) -> void:
 
 	_actualizar_color_pad(rapidez, limite)
 	_actualizar_telemetria(altitud, delta)
+
+	if altitud < 6.8 and float(GameState.telemetria.get("combustible", 0.0)) > 0.0:
+		var ctrl := jugador.get_node_or_null("ControlVuelo")
+		var th := float(ctrl.get("throttle_actual")) if ctrl != null and "throttle_actual" in ctrl else 0.0
+		if th > 0.15:
+			VFXPoolScript.emit_regolith_dust(self, Vector3(jugador.global_position.x, 1.08, 0.0), th, altitud)
 
 	if mision_terminada:
 		return
@@ -371,20 +399,22 @@ func _physics_process(delta: float) -> void:
 
 
 func _aplicar_fuerzas_atmosfericas(rb: RigidBody3D, altitud: float, densidad: float, vel: Vector2, _delta: float) -> void:
-	# Turbulencia lateral en capa media (reducida por Computadora de Vuelo)
+	# Turbulencia lateral y ráfagas de viento en capa media (reducida por Computadora de Vuelo)
 	var turb_factor: float = 0.0
 	if altitud > 1.8 and altitud < ALTITUD_ATMOSFERA_TOPE - 1.0:
 		var est := float(GameState.marte_progreso.get("estabilizacion_avionica", 0.0))
 		var onda := sin(_pulse_time * 1.45) * 0.65 + cos(_pulse_time * 2.7) * 0.35
-		turb_factor = onda * densidad * (1.0 - est) * 1.35
+		var rafaga := maxf(0.0, sin(_pulse_time * 0.85)) * 0.65
+		turb_factor = (onda + rafaga) * densidad * (1.0 - est) * 1.45
 		rb.apply_central_force(Vector3(turb_factor * rb.mass, 0.0, 0.0))
 	GameState.marte_progreso["turbulencia_actual"] = turb_factor
 
-	# Arrastre aerodinámico (drástico cuando el paracaídas está desplegado)
+	# Arrastre aerodinámico progresivo (drogue -> main)
 	var para_abierto := bool(GameState.marte_progreso.get("paracaidas_desplegado", false))
 	if para_abierto and densidad > 0.05:
 		var frenado := float(GameState.marte_progreso.get("frenado_aero_total", 18.0))
-		var coeff_v: float = (frenado / 18.0) * 1.55 * clampf(densidad, 0.3, 1.0)
+		var escala_etapa := 0.48 if _paracaidas_etapa == "drogue" else 1.05
+		var coeff_v: float = (frenado / 18.0) * 1.55 * escala_etapa * clampf(densidad, 0.3, 1.0)
 		var drag_force := Vector3(-vel.x * coeff_v * 0.9 * rb.mass, -vel.y * coeff_v * rb.mass, 0.0)
 		rb.apply_central_force(drag_force)
 
@@ -399,12 +429,18 @@ func _aplicar_fuerzas_atmosfericas(rb: RigidBody3D, altitud: float, densidad: fl
 func _actualizar_calor_atmosferico(rapidez: float, densidad: float, delta: float) -> void:
 	var temp := float(GameState.telemetria.get("temperatura", 20.0))
 	var tiene_escudo := bool(GameState.marte_progreso.get("tiene_escudo", false))
-	var factor_escudo := 0.25 if tiene_escudo else 1.0
+	var tilt := absf(wrapf(jugador.rotation.z, -PI, PI)) if jugador != null else 0.0
+	var escudo_alineado := tiene_escudo and tilt <= 0.72
+	GameState.marte_progreso["escudo_alineado"] = escudo_alineado
+	var factor_escudo := 0.25 if escudo_alineado else (0.72 if tiene_escudo else 1.0)
 
 	if rapidez > 4.2 and densidad > 0.1:
 		var exceso := rapidez - 4.2
 		var tasa_calor := densidad * (exceso * exceso) * 14.0 * factor_escudo
 		temp += tasa_calor * delta
+		if jugador != null:
+			var vel_dir := _obtener_velocidad_vector2().normalized()
+			VFXPoolScript.emit_reentry_plasma(self, jugador.global_position + Vector3(0.0, -0.7, 0.0), temp, Vector3(vel_dir.x, vel_dir.y, 0.0))
 	else:
 		temp = maxf(18.0, temp - 35.0 * delta)
 

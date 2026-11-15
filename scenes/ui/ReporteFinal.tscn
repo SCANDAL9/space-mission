@@ -100,11 +100,19 @@ text = "Diagnóstico de Ingeniería y Decisiones (Hangar → Vuelo):"
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="ScrollLog" type="ScrollContainer" parent="Margen/RootVBox/PanelLog"]
+[node name="LogPad" type="MarginContainer" parent="Margen/RootVBox/PanelLog"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 10
+
+[node name="ScrollLog" type="ScrollContainer" parent="Margen/RootVBox/PanelLog/LogPad"]
 layout_mode = 2
 horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
 
-[node name="LogVBox" type="VBoxContainer" parent="Margen/RootVBox/PanelLog/ScrollLog"]
+[node name="LogVBox" type="VBoxContainer" parent="Margen/RootVBox/PanelLog/LogPad/ScrollLog"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

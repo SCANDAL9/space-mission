@@ -368,12 +368,16 @@ func actualizar_vista_nave() -> void:
 		var span_y := max_xy.y - min_xy.y
 		var span: float = maxf(span_x, span_y)
 		var center := (min_xy + max_xy) * 0.5 * GRID_SPACING
-		_framing_target = Vector3(center.x * 0.65, center.y * 0.72 - 0.05, 0.0)
-		_framing_cam_pos = Vector3(_framing_target.x, _framing_target.y + 0.08, clampf(5.1 + span_y * 0.86 + span_x * 0.55, 5.2, 22.0))
-		_orbit_distance = clampf(4.6 + span * 0.85, 4.4, 20.0)
+		_framing_target = Vector3(center.x * 0.65, center.y + 0.12, 0.0)
+		_framing_cam_pos = Vector3(_framing_target.x, _framing_target.y + 0.08, clampf(5.6 + span_y * 1.24 + span_x * 0.65, 5.4, 24.0))
+		_orbit_distance = clampf(5.2 + span * 1.20, 5.0, 24.0)
 	else:
 		_framing_target = CAM_TARGET
 		_framing_cam_pos = CAM_INGENIERIA_POS
+
+	var ped := get_node_or_null("Pedestal") as Node3D
+	if ped != null:
+		ped.position.y = (min_xy.y * GRID_SPACING - 0.62) if count > 0 else -1.88
 
 	_construir_marcadores_ranuras()
 	_actualizar_marcador_com()
@@ -430,17 +434,15 @@ func _actualizar_marcador_com() -> void:
 
 	if com_label != null:
 		com_label.modulate = color_com
-		com_label.position = Vector3(0.0, 1.56 - com_marker.position.y, 0.25)
+		var max_x := 0.0
+		for item in GameState.piezas_instaladas:
+			var p: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+			max_x = maxf(max_x, float(p.x) * GRID_SPACING)
+		com_label.position = Vector3(maxf(2.45, max_x + 1.55) - (com.x * GRID_SPACING), 0.18, 0.38)
 		com_label.text = "CoM (%.2f, %.2f)" % [com.x, com.y]
 
 
 func _construir_marcadores_ranuras() -> void:
-	for child in slots_root.get_children():
-		slots_root.remove_child(child)
-		child.queue_free()
-	_slot_visuals.clear()
-	_visible_slots.clear()
-
 	var slot_set: Dictionary = {}
 	var key_map: Dictionary = {}
 	for slot in SLOTS_DEFINICION:
@@ -456,6 +458,22 @@ func _construir_marcadores_ranuras() -> void:
 		slot_set[adj] = true
 	if RocketSolverScript.is_within_bay(slot_seleccionado):
 		slot_set[slot_seleccionado] = true
+
+	if slot_set.size() == _slot_visuals.size():
+		var iguales := true
+		for p in slot_set.keys():
+			if not _slot_visuals.has(p):
+				iguales = false
+				break
+		if iguales:
+			_actualizar_etiquetas_ranuras()
+			return
+
+	for child in slots_root.get_children():
+		slots_root.remove_child(child)
+		child.queue_free()
+	_slot_visuals.clear()
+	_visible_slots.clear()
 
 	for pos in slot_set.keys():
 		_visible_slots.append(pos)
@@ -499,7 +517,7 @@ func _construir_marcadores_ranuras() -> void:
 
 		var etiqueta := Label3D.new()
 		var slot_key := str(key_map.get(pos, ""))
-		etiqueta.text = GameState.obtener_texto_slot(slot_key, true) if slot_key != "" else ("%d,%d" % [pos.x, pos.y])
+		etiqueta.text = GameState.obtener_texto_slot(slot_key, true) if slot_key == "core" else ("%d,%d" % [pos.x, pos.y])
 		etiqueta.font_size = 20
 		etiqueta.pixel_size = 0.004
 		etiqueta.outline_size = 4
@@ -522,9 +540,9 @@ func _actualizar_etiquetas_ranuras() -> void:
 	for pos in _slot_visuals.keys():
 		var info: Dictionary = _slot_visuals[pos]
 		var label: Label3D = info["label"]
-		var slot_key := str(info.get("key", "core"))
-		if label != null:
-			label.text = GameState.obtener_texto_slot(slot_key, true)
+		var slot_key := str(info.get("key", ""))
+		if label != null and is_instance_valid(label):
+			label.text = GameState.obtener_texto_slot(slot_key, true) if slot_key == "core" else ("%d,%d" % [pos.x, pos.y])
 
 
 func _actualizar_estilos_ranuras() -> void:

@@ -22,10 +22,6 @@ AudioFX="*res://autoload/AudioFX.gd"
 MissionLogBus="*res://core/MissionLogBus.gd"
 ComponentHealthManager="*res://core/ComponentHealthManager.gd"
 
-[gui]
-
-theme/custom="res://assets/ui/OrbitalTheme.tres"
-
 [display]
 
 window/size/viewport_width=1280
@@ -36,6 +32,10 @@ window/stretch/aspect="expand"
 [dotnet]
 
 project/assembly_name="Odisea Orbital"
+
+[gui]
+
+theme/custom="res://assets/ui/OrbitalTheme.tres"
 
 [input]
 
@@ -149,7 +149,7 @@ ui_back={
 
 [rendering]
 
-anti_aliasing/quality/msaa_2d=1
-anti_aliasing/quality/msaa_3d=2
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_2d=1
+anti_aliasing/quality/msaa_3d=2

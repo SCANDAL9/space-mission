@@ -967,7 +967,7 @@ func _actualizar_metricas_y_validacion() -> void:
 		_lbl_empuje.text = GameState.tr_es_en("Empuje: %.0f N  (%s)" % [empuje, texto_rcs], "Thrust: %.0f N  (%s)" % [empuje, texto_rcs])
 		_lbl_empuje.add_theme_color_override("font_color", OrbitalThemeScript.PALETTE["text_primary"])
 
-	var burn_t := float(resumen.get("hangar_burn_time", 0.0))
+	var burn_t := float(resumen.get("burn_time_total", resumen.get("hangar_burn_time", 0.0)))
 	_lbl_deltav.text = GameState.tr_ui("hangar_deltav", [GameState.obtener_deltav_estimado()]) + " | Burn %.0fs" % burn_t
 	_lbl_deltav.add_theme_color_override("font_color", OrbitalThemeScript.PALETTE["accent"])
 	_lbl_ciencia.text = GameState.tr_es_en("Ciencia Potencial: +%d" % ciencia, "Potential Science: +%d" % ciencia)
@@ -1019,9 +1019,9 @@ func _actualizar_stages_ui(resumen: Dictionary) -> void:
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.text = "S%d: Δv %.0f m/s | TWR %.2f | %.0fs (%d pz)" % [
 			int(s.get("stage", 0)),
-			float(s.get("delta_v", 0.0)),
+			float(s.get("deltav", s.get("delta_v", 0.0))),
 			float(s.get("twr", 0.0)),
-			float(s.get("burn_time", 0.0)),
+			float(s.get("burn_time_s", s.get("burn_time", 0.0))),
 			int(s.get("part_count", 0))
 		]
 		var twr_s := float(s.get("twr", 0.0))

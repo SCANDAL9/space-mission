@@ -25,13 +25,13 @@ void fragment() {
 	vec3 tint = vec3(0.02, 0.04, 0.08);
 	float alpha = vig;
 	if (frost_intensity > 0.01) {
-		float crystal = smoothstep(0.48, 1.12, dist + 0.08 * sin(centered.x * 26.0) * cos(centered.y * 26.0));
-		tint = mix(tint, vec3(0.62, 0.88, 1.0), clamp(frost_intensity, 0.0, 1.0));
-		alpha = max(alpha, crystal * frost_intensity * 0.45);
+		float crystal = smoothstep(0.32, 1.05, dist + 0.10 * sin(centered.x * 28.0) * cos(centered.y * 28.0));
+		tint = mix(tint, vec3(0.56, 0.88, 1.0), clamp(frost_intensity, 0.0, 1.0));
+		alpha = max(alpha, crystal * frost_intensity * 0.62);
 	}
 	if (heat_intensity > 0.01) {
-		tint = mix(tint, vec3(0.98, 0.42, 0.10), clamp(heat_intensity, 0.0, 1.0));
-		alpha = max(alpha, edge * heat_intensity * 0.42);
+		tint = mix(tint, vec3(1.0, 0.36, 0.08), clamp(heat_intensity, 0.0, 1.0));
+		alpha = max(alpha, edge * heat_intensity * 0.58);
 	}
 	if (aberration_intensity > 0.01) {
 		vec3 chroma = vec3(0.95 * max(0.0, sin(UV.x * 24.0 + TIME * 12.0)), 0.15, 0.95 * max(0.0, cos(UV.x * 24.0 - TIME * 12.0)));

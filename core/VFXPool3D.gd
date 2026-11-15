@@ -52,6 +52,22 @@ static func _spawn_burst(
 	var sm := SphereMesh.new()
 	sm.radius = 0.14
 	sm.height = 0.28
+	var smat := StandardMaterial3D.new()
+	smat.vertex_color_use_as_albedo = true
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color.WHITE
+	if col.r + col.g > 1.25:
+		smat.emission_enabled = true
+		smat.emission = Color(col.r, col.g, col.b)
+		smat.emission_energy_multiplier = 1.65
+	sm.material = smat
+	var grad := Gradient.new()
+	grad.set_color(0, col)
+	grad.set_color(1, Color(col.r * 0.45, col.g * 0.45, col.b * 0.45, 0.0))
+	var grad_tex := GradientTexture1D.new()
+	grad_tex.gradient = grad
+	pmat.color_ramp = grad_tex
 	pts.draw_pass_1 = sm
 	parent_3d.add_child(pts)
 	pts.global_position = world_pos

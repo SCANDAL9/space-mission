@@ -8,6 +8,7 @@ extends Node3D
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -15,6 +16,7 @@ const SCENE_HUD := "res://scenes/ui/HUD.tscn"
 const MASA_BASE_ESTACION: float = 1200.0
 const RADIO_CAPTURA_PUERTO: float = 1.45
 const COOLDOWN_ACOPLAMIENTO: float = 0.65
+const ANGULO_ALINEACION_MAX_DEG: float = 8.0
 const ALTITUD_ORBITAL_KM: float = 408.0
 const POSICION_INICIO_NAVE := Vector3(-7.2, 1.4, 0.0)
 
@@ -75,6 +77,7 @@ func _ready() -> void:
 	_inicializar_gamestate()
 	_crear_campo_estrellas()
 	_construir_estacion_iss()
+	OrbitalDepotScript.spawnear_depositos_en_mision(self, "iss")
 	_instanciar_jugador()
 	_instanciar_hud()
 	_configurar_camara_respaldo()
@@ -140,8 +143,8 @@ func _construir_estacion_iss() -> void:
 	estacion_body.position = Vector3.ZERO
 	estacion_body.mass = MASA_BASE_ESTACION
 	estacion_body.gravity_scale = 0.0
-	estacion_body.linear_damp = 2.8
-	estacion_body.angular_damp = 0.28
+	estacion_body.linear_damp = 0.08
+	estacion_body.angular_damp = 0.12
 	estacion_body.axis_lock_linear_z = true
 	estacion_body.axis_lock_angular_x = true
 	estacion_body.axis_lock_angular_y = true
@@ -449,6 +452,15 @@ func _physics_process(delta: float) -> void:
 	if jugador is RigidBody3D and (jugador as RigidBody3D).gravity_scale != 0.0:
 		(jugador as RigidBody3D).gravity_scale = 0.0
 
+	# Micro-deriva orbital realista y giroscopio CMG suave en la Estación ISS
+	if estacion_body != null:
+		var drift_force := Vector3(cos(pulse_time * 0.42) * 18.0, sin(pulse_time * 0.31) * 12.0, 0.0)
+		var recenter := -estacion_body.global_position * 140.0 - estacion_body.linear_velocity * 85.0
+		recenter.z = 0.0
+		estacion_body.apply_central_force(drift_force + recenter)
+		var ang_err := wrapf(-estacion_body.rotation.z, -PI, PI)
+		estacion_body.apply_torque(Vector3(0.0, 0.0, ang_err * 950.0 - estacion_body.angular_velocity.z * 320.0))
+
 	_actualizar_telemetria_orbital(delta)
 
 	# Continuous proximity check as backup to Area3D body_entered
@@ -519,7 +531,9 @@ func _obtener_velocidad_jugador() -> float:
 	if jugador == null:
 		return 0.0
 	if jugador is RigidBody3D:
-		return (jugador as RigidBody3D).linear_velocity.length()
+		var v_nav := (jugador as RigidBody3D).linear_velocity
+		var v_est := estacion_body.linear_velocity if estacion_body != null else Vector3.ZERO
+		return Vector2(v_nav.x - v_est.x, v_nav.y - v_est.y).length()
 	return 0.0
 
 
@@ -580,7 +594,9 @@ func attempt_dock_check() -> Dictionary:
 		return {"attempted": false, "success": false, "rel_speed": _obtener_velocidad_jugador(), "fase": get_active_phase_name()}
 
 	var cfg: Dictionary = FASES_CONFIG[fase_actual_idx]
+	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
 	var fase: String = str(cfg["fase"])
+	var pieza_id: String = str(cfg["pieza_id"])
 	var rel_speed := _obtener_velocidad_jugador()
 
 	GameState.iss_progreso["distancia_puerto"] = dist
@@ -588,12 +604,34 @@ func attempt_dock_check() -> Dictionary:
 
 	cooldown_dock_timer = COOLDOWN_ACOPLAMIENTO
 
+	if not _jugador_tiene_modulo_en_puerto(pieza_id):
+		var msg_mod := GameState.tr_es_en(
+			"Rechazado en '%s': falta '%s' montado sobre puerto de acople/desacoplador.",
+			"Rejected at '%s': missing '%s' mounted on a docking port/decoupler."
+		) % [fase, pieza_id]
+		GameState.emitir_alerta(msg_mod, "warning")
+		GameState.registrar_decision(msg_mod)
+		_separar_jugador_suavemente(puerto)
+		return {"attempted": true, "success": false, "rel_speed": rel_speed, "fase": fase, "reason": "missing_module"}
+
+	var align_res := _evaluar_alineacion_axial(puerto)
+	if not bool(align_res["ok"]):
+		var ang_deg := float(align_res["angle_deg"])
+		var msg_align := GameState.tr_es_en(
+			"Desalineación axial (%.1f° > %.0f° o cara opuesta): alinea la nave frente al puerto '%s'.",
+			"Axial misalignment (%.1f° > %.0f° or wrong port side): align spacecraft facing port '%s'."
+		) % [ang_deg, ANGULO_ALINEACION_MAX_DEG, fase]
+		GameState.emitir_alerta(msg_align, "warning")
+		GameState.registrar_decision(msg_align)
+		_rebote_suave_puerto(puerto, maxf(rel_speed, 0.7))
+		return {"attempted": true, "success": false, "rel_speed": rel_speed, "fase": fase, "reason": "misaligned", "angle_deg": ang_deg}
+
 	if rel_speed < velocidad_limite_dock:
 		_completar_fase_acoplamiento(cfg, rel_speed)
 		return {"attempted": true, "success": true, "rel_speed": rel_speed, "fase": fase}
 
 	_procesar_exceso_velocidad(cfg, rel_speed)
-	return {"attempted": true, "success": false, "rel_speed": rel_speed, "fase": fase}
+	return {"attempted": true, "success": false, "rel_speed": rel_speed, "fase": fase, "reason": "overspeed"}
 
 
 func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
@@ -642,27 +680,33 @@ func _completar_fase_acoplamiento(cfg: Dictionary, rel_speed: float) -> void:
 	if com_marker != null:
 		com_marker.position = Vector3(nuevo_com.x, nuevo_com.y, 0.58)
 
-	# 3. Check if player brought matching module in GameState.piezas_instaladas
-	var trajo_modulo := _jugador_equipo_pieza(pieza_id)
+	# 3. Physically decouple carried ISS module from player spacecraft (no spare fallback)
+	var masa_antes: float = (jugador as RigidBody3D).mass if jugador is RigidBody3D else 0.0
+	if jugador != null and jugador.has_method("desacoplar_submodulo"):
+		var detached_flag := [false]
+		var deb: Variant = jugador.desacoplar_submodulo(func(item: Dictionary) -> bool:
+			if detached_flag[0]:
+				return false
+			if str(item.get("id_pieza", "")) == pieza_id:
+				detached_flag[0] = true
+				return true
+			return false
+		, Vector3.ZERO)
+		if deb != null and is_instance_valid(deb):
+			deb.queue_free()
+	var masa_despues: float = (jugador as RigidBody3D).mass if jugador is RigidBody3D else masa_antes
+	if has_node("/root/AudioFX"):
+		get_node("/root/AudioFX").play_fx("latch_iss", 0.0)
+
 	var ciencia_base := int(datos_pieza.get("ciencia", 40))
-	if trajo_modulo:
-		var ciencia_ganada := ciencia_base + 30
-		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_ganada
-		GameState.registrar_decision(
-			GameState.tr_es_en(
-				"Fase %d (%s) acoplada a %.2f m/s con módulo propio en Hangar (+%d Ciencia). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f).",
-				"Phase %d (%s) docked at %.2f m/s with Hangar module (+%d Science). New ISS mass: %.0f kg, CoM: (%.2f, %.2f)."
-			) % [fase_actual_idx + 1, titulo, rel_speed, ciencia_ganada, masa_total_estacion, nuevo_com.x, nuevo_com.y]
-		)
-	else:
-		var ciencia_orbita := 20
-		GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_orbita
-		GameState.registrar_decision(
-			GameState.tr_es_en(
-				"Fase %d (%s) acoplada a %.2f m/s usando módulo de reserva orbital (+%d Ciencia; no equipado en Hangar). Nueva masa ISS: %.0f kg, CoM: (%.2f, %.2f).",
-				"Phase %d (%s) docked at %.2f m/s using orbital spare module (+%d Science; not equipped in Hangar). New ISS mass: %.0f kg, CoM: (%.2f, %.2f)."
-			) % [fase_actual_idx + 1, titulo, rel_speed, ciencia_orbita, masa_total_estacion, nuevo_com.x, nuevo_com.y]
-		)
+	var ciencia_ganada := ciencia_base + 30
+	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + ciencia_ganada
+	GameState.registrar_decision(
+		GameState.tr_es_en(
+			"Fase %d (%s) acoplada a %.2f m/s y desacoplada del puerto (masa nave %.0f->%.0f kg, +%d Ciencia). ISS: %.0f kg, CoM: (%.2f, %.2f).",
+			"Phase %d (%s) docked at %.2f m/s and detached from port (ship %.0f->%.0f kg, +%d Science). ISS: %.0f kg, CoM: (%.2f, %.2f)."
+		) % [fase_actual_idx + 1, titulo, rel_speed, masa_antes, masa_despues, ciencia_ganada, masa_total_estacion, nuevo_com.x, nuevo_com.y]
+	)
 
 	# 4. Record completion and advance phase
 	fases_completadas.append(fase)
@@ -734,7 +778,7 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	var est2 := Vector2(estacion_body.global_position.x, estacion_body.global_position.y) if estacion_body != null else Vector2.ZERO
 	var speed_now := Vector2(nave.linear_velocity.x, nave.linear_velocity.y).length()
 
-	var standoff := puerto2 + normal2 * 2.35
+	var standoff := puerto2 + normal2 * 2.15
 	var u_ship := (nave2 - est2).normalized() if nave2.distance_to(est2) > 0.1 else Vector2(-1.0, 0.0)
 	var u_port := normal2 if normal2.length_squared() > 0.01 else (puerto2 - est2).normalized()
 	var align := u_ship.dot(u_port)
@@ -742,31 +786,42 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	var rel_puerto := nave2 - puerto2
 	var axial := rel_puerto.dot(normal2)
 	var lateral := absf(rel_puerto.dot(Vector2(-normal2.y, normal2.x)))
-	var in_dock_cone := axial >= 1.1 and axial <= 3.0 and lateral <= 0.65
+	var in_dock_cone := axial >= 1.2 and axial <= 2.75 and lateral <= 0.65
 
 	var fine := false
+	var brake := false
 	var vel_deseada := Vector2.ZERO
-	if in_dock_cone and speed_now <= 0.36:
+	var v_est := Vector2(estacion_body.linear_velocity.x, estacion_body.linear_velocity.y) if estacion_body != null else Vector2.ZERO
+	var rot_est := estacion_body.rotation.z if estacion_body != null else 0.0
+	var rel_speed_now := (Vector2(nave.linear_velocity.x, nave.linear_velocity.y) - v_est).length()
+	if in_dock_cone and rel_speed_now <= 0.42:
 		# Aproximación final controlada (< 0.50 m/s) una vez alineada y frenada fuera del anillo
 		fine = true
 		var to_port := puerto2 - nave2
-		vel_deseada = to_port.normalized() * 0.28 if to_port.length() > 0.02 else Vector2.ZERO
-	elif align < 0.72 and nave2.distance_to(puerto2) > 2.6:
-		# Rodea la estación por órbita segura (R = 5.6 m) sin cruzar módulos ni paneles
+		vel_deseada = (to_port.normalized() * 0.36 if to_port.length() > 0.02 else Vector2.ZERO) + v_est
+	elif in_dock_cone and rel_speed_now > 0.42:
+		# Frena a máxima autoridad RCS dentro del corredor antes de entrar al anillo
+		fine = false
+		brake = true
+		vel_deseada = v_est
+	elif align < 0.65 and nave2.distance_to(puerto2) > 2.6:
+		# Rodea la estación por órbita segura (R = 4.8 m) sin cruzar módulos ni paneles
 		var cross := u_ship.x * u_port.y - u_ship.y * u_port.x
 		var arc_sign := 1.0 if cross >= 0.0 else -1.0
-		var ang_step := atan2(u_ship.y, u_ship.x) + arc_sign * 0.65
-		var target_pt := est2 + Vector2(cos(ang_step), sin(ang_step)) * 5.6
+		var ang_step := atan2(u_ship.y, u_ship.x) + arc_sign * 0.75
+		var target_pt := est2 + Vector2(cos(ang_step), sin(ang_step)) * 4.8
 		var to_arc := target_pt - nave2
-		vel_deseada = to_arc.normalized() * clampf(to_arc.length() * 0.85, 0.8, 3.2) if to_arc.length() > 0.02 else Vector2.ZERO
+		vel_deseada = (to_arc.normalized() * clampf(to_arc.length() * 1.25, 1.8, 4.4) if to_arc.length() > 0.02 else Vector2.ZERO) + v_est
 	else:
-		# Posicionamiento y frenado completo en el punto exterior (2.35 m) antes de entrar
+		# Posicionamiento en el punto exterior (2.15 m) antes de entrar
 		var to_standoff := standoff - nave2
 		var d := to_standoff.length()
-		var max_v := clampf(d * 0.68, 0.18, 2.6)
-		vel_deseada = to_standoff.normalized() * minf(max_v, d * 0.7) if d > 0.05 else Vector2.ZERO
+		fine = d < 0.45 and rel_speed_now <= 0.42
+		brake = d < 0.45 and rel_speed_now > 0.42
+		var max_v := clampf(d * 0.95, 0.25, 3.8)
+		vel_deseada = (to_standoff.normalized() * max_v if d > 0.05 else Vector2.ZERO) + v_est
 
-	return ControlVueloScript.calcular_autopiloto_velocidad(nave, vel_deseada, 0.0, fine, false, 0.0)
+	return ControlVueloScript.calcular_autopiloto_velocidad(nave, vel_deseada, rot_est, fine, brake, 0.0)
 
 
 func _llamar_evaluar_impacto(target: Object, rel_speed: float, mensaje: String) -> void:
@@ -804,6 +859,53 @@ func _jugador_equipo_pieza(pieza_id: String) -> bool:
 		if item is Dictionary and str(item.get("id_pieza", "")) == pieza_id:
 			return true
 	return false
+
+
+func _jugador_tiene_modulo_en_puerto(pieza_id: String) -> bool:
+	var puerto_posiciones := {}
+	for item in GameState.piezas_instaladas:
+		if not (item is Dictionary):
+			continue
+		var pid := str(item.get("id_pieza", ""))
+		if pid in ["puerto_acople", "puerto_transferencia", "desacoplador_axial", "desacoplador_radial"]:
+			puerto_posiciones[item.get("grid_pos", Vector2i.ZERO)] = true
+	for item in GameState.piezas_instaladas:
+		if not (item is Dictionary) or str(item.get("id_pieza", "")) != pieza_id:
+			continue
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		for d in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
+			if puerto_posiciones.has(gp + d):
+				return true
+	return false
+
+
+func _evaluar_alineacion_axial(puerto: Dictionary) -> Dictionary:
+	if jugador == null:
+		return {"ok": false, "angle_deg": 90.0}
+	var port_pos := get_active_port_position()
+	var n3 := _obtener_normal_mundo_puerto(puerto)
+	var n2 := Vector2(n3.x, n3.y).normalized()
+	var rel := Vector2(jugador.global_position.x - port_pos.x, jugador.global_position.y - port_pos.y)
+	var axial := rel.dot(n2)
+	if axial < -0.35:
+		return {"ok": false, "angle_deg": 180.0}
+	var up3 := jugador.global_transform.basis.y
+	var right3 := jugador.global_transform.basis.x
+	var up2 := Vector2(up3.x, up3.y).normalized()
+	var right2 := Vector2(right3.x, right3.y).normalized()
+	var best_dot := maxf(absf(up2.dot(n2)), absf(right2.dot(n2)))
+	var angle_deg := rad_to_deg(acos(clampf(best_dot, -1.0, 1.0)))
+	return {"ok": angle_deg <= ANGULO_ALINEACION_MAX_DEG, "angle_deg": angle_deg}
+
+
+func _rebote_suave_puerto(puerto: Dictionary, rel_speed: float) -> void:
+	if mision_terminada or not (jugador is RigidBody3D):
+		return
+	var rb := jugador as RigidBody3D
+	var normal_mundo := _obtener_normal_mundo_puerto(puerto)
+	var bounce_speed := clampf(rel_speed * 0.45, 0.55, 1.8)
+	rb.linear_velocity = normal_mundo * bounce_speed
+	rb.global_position = get_active_port_position() + normal_mundo * (RADIO_CAPTURA_PUERTO + 0.55)
 
 
 func _finalizar_ensamblaje_exitoso(masa_estacion: float, com_estacion: Vector2) -> void:

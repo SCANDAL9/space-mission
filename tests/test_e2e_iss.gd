@@ -82,26 +82,40 @@ func _run_tests(gs: Node) -> void:
 		nav.alternar_camara()
 		_check(nav.camara_orbital_activa == false, "alternar_camara debe volver a vista lateral 2.5D")
 
-	# 4. Overspeed docking check (>= 0.5 m/s)
+	# 4. Overspeed docking check (>= 0.35 m/s)
 	nav.global_position = mision.get_active_port_position()
 	nav.linear_velocity = Vector3(1.25, 0.0, 0.0)
 	var overspeed_res: Dictionary = mision.attempt_dock_check()
-	_check(overspeed_res["attempted"] == true and overspeed_res["success"] == false, "Acoplamiento >= 0.5 m/s debe rechazarse")
+	_check(overspeed_res["attempted"] == true and overspeed_res["success"] == false, "Acoplamiento >= 0.35 m/s debe rechazarse")
 	_check(nav.obtener_integridad() < 100.0, "Exceso de velocidad debe reducir integridad del casco")
 
-	# 5. Sequential 3-phase precision docking (< 0.5 m/s)
+	# 4b. Axial misalignment rejection (> 8 deg)
+	mision.cooldown_dock_timer = 0.0
+	nav.global_position = mision.get_active_port_position()
+	nav.rotation = Vector3(0.0, 0.0, deg_to_rad(25.0))
+	nav.linear_velocity = Vector3(0.15, 0.0, 0.0)
+	var misalign_res: Dictionary = mision.attempt_dock_check()
+	_check(misalign_res["attempted"] == true and misalign_res["success"] == false and str(misalign_res.get("reason", "")) == "misaligned", "Desalineación > 8° debe rechazar acoplamiento")
+	nav.rotation = Vector3.ZERO
+	nav.angular_velocity = Vector3.ZERO
+
+	# 5. Sequential 3-phase precision docking (< 0.35 m/s) + physical submodule detachment
 	var expected_phases := ["energia", "habitacion", "laboratorio"]
 	var prev_mass: float = float(gs.iss_progreso["estacion_masa"])
+	var prev_nav_mass: float = nav.mass
 	for fase in expected_phases:
 		_check(mision.get_active_phase_name() == fase, "Fase esperada %s, actual %s" % [fase, mision.get_active_phase_name()])
 		mision.cooldown_dock_timer = 0.0
 		nav.global_position = mision.get_active_port_position()
-		nav.linear_velocity = Vector3(0.25, 0.0, 0.0)
+		nav.rotation = Vector3.ZERO
+		nav.linear_velocity = Vector3(0.20, 0.0, 0.0)
 		var dock_res: Dictionary = mision.attempt_dock_check()
-		_check(dock_res["attempted"] == true and dock_res["success"] == true, "Fase %s debe acoplar a 0.25 m/s" % fase)
+		_check(dock_res["attempted"] == true and dock_res["success"] == true, "Fase %s debe acoplar a 0.20 m/s" % fase)
 		var new_mass: float = float(gs.iss_progreso["estacion_masa"])
 		_check(new_mass > prev_mass, "Masa de la estación ISS debe aumentar tras acoplar %s" % fase)
+		_check(nav.mass < prev_nav_mass, "Nave debe aligerarse al desacoplar físicamente módulo %s" % fase)
 		prev_mass = new_mass
+		prev_nav_mass = nav.mass
 
 	_check(_mision_finalizada_recibida and _mision_finalizada_exito, "Completar 3 fases debe emitir mision_finalizada(true)")
 	_check(gs.ultimo_resumen.get("exito", false) == true, "ultimo_resumen debe registrar éxito")
@@ -122,6 +136,28 @@ func _run_tests(gs: Node) -> void:
 	_check(lbl_res != null and "EXITOSA" in lbl_res.text, "ReporteFinal debe mostrar MISIÓN EXITOSA")
 	_check(log_vbox != null and log_vbox.get_child_count() >= 4, "ReporteFinal debe listar las entradas de decisiones_log")
 	rep.queue_free()
+	await process_frame
+
+	# 7. No free orbital spare fallback: ship without carried modulo_iss_energia is rejected
+	gs.configurar_mision("iss")
+	gs.establecer_piezas([
+		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "puerto_acople", "grid_pos": Vector2i(0, 1), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1), "rot_deg": 0, "stage": 1}
+	])
+	gs.preparar_vuelo()
+	var mision_nomod := mision_scene.instantiate()
+	root.add_child(mision_nomod)
+	await process_frame
+	await physics_frame
+	var nav_nomod := get_nodes_in_group("jugador")[0] as RigidBody3D
+	mision_nomod.cooldown_dock_timer = 0.0
+	nav_nomod.global_position = mision_nomod.get_active_port_position()
+	nav_nomod.rotation = Vector3.ZERO
+	nav_nomod.linear_velocity = Vector3(0.15, 0.0, 0.0)
+	var nomod_res: Dictionary = mision_nomod.attempt_dock_check()
+	_check(nomod_res["attempted"] == true and nomod_res["success"] == false and str(nomod_res.get("reason", "")) == "missing_module", "Sin módulo ISS real en puerto debe rechazar acople sin repuesto mágico")
+	mision_nomod.queue_free()
 	await process_frame
 
 	if _failures > 0:

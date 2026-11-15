@@ -6,6 +6,7 @@ extends Node3D
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VFXPoolScript := preload("res://core/VFXPool3D.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const OCEAN_START_X: float = -2.0
 const OCEAN_WAVE_SHADER := """
@@ -39,8 +40,20 @@ var _temp_pico: float = 20.0
 var _altura_piezas_bajas: float = -1.25
 
 
+func _inicializar_gamestate() -> void:
+	if GameState.mision_actual != "retorno_tierra":
+		GameState.configurar_mision("retorno_tierra")
+	if GameState.piezas_instaladas.is_empty():
+		GameState.cargar_preset_retorno_tierra(0)
+		GameState.preparar_vuelo()
+	elif not GameState.telemetria.get("decisiones_log", []).is_empty() or float(GameState.telemetria.get("tiempo_mision_seg", 0.0)) > 0.01:
+		GameState.preparar_vuelo()
+
+
 func _ready() -> void:
+	_inicializar_gamestate()
 	_world_env = get_node_or_null("WorldEnvironment") as WorldEnvironment
+	VisualFX.apply_world_environment(_world_env, "retorno_tierra")
 	_construir_escenario_retorno()
 
 	_actualizar_altura_base()
@@ -81,24 +94,117 @@ func _actualizar_altura_base() -> void:
 
 
 func _construir_escenario_retorno() -> void:
-	var land := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(54.0, 2.0, 12.0)
-	land.mesh = lm
-	land.position = Vector3(-29.0, -1.0, 0.0)
-	land.material_override = PartMeshFactoryScript.make_material(Color(0.24, 0.36, 0.24), 0.05, 0.88)
-	add_child(land)
+	# Cielo estratosférico -> horizonte costero continuo
+	var sky_plane := MeshInstance3D.new()
+	var sq := QuadMesh.new()
+	sq.size = Vector2(280.0, 180.0)
+	sky_plane.mesh = sq
+	sky_plane.position = Vector3(0.0, 48.0, -52.0)
+	sky_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sky_sh := Shader.new()
+	sky_sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never;
+void fragment() {
+	float h = clamp(UV.y, 0.0, 1.0);
+	vec3 horizon = vec3(0.54, 0.76, 0.94);
+	vec3 mid_sky = vec3(0.16, 0.38, 0.70);
+	vec3 space_top = vec3(0.02, 0.05, 0.14);
+	vec3 col = mix(horizon, mid_sky, smoothstep(0.0, 0.38, h));
+	col = mix(col, space_top, smoothstep(0.36, 0.92, h));
+	ALBEDO = col;
+}
+"""
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = sky_sh
+	sky_plane.material_override = sky_mat
+	add_child(sky_plane)
+
+	# Terreno costero continuo con transición orgánica pasto -> arena -> orilla húmeda
+	var shore_mesh := ArrayMesh.new()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var x_min := -132.0
+	var x_max := 6.5
+	var z_half := 24.0
+	var nx := 36
+	var nz := 8
+	var h_at := func(xv: float) -> float:
+		var t_slope := clampf((xv + 8.5) / 11.0, 0.0, 1.0)
+		var s := t_slope * t_slope * (3.0 - 2.0 * t_slope)
+		return lerpf(0.62, -1.65, s)
+	for ix in range(nx):
+		var u0 := float(ix) / float(nx)
+		var u1 := float(ix + 1) / float(nx)
+		var x0 := lerpf(x_min, x_max, u0)
+		var x1 := lerpf(x_min, x_max, u1)
+		var y0: float = h_at.call(x0)
+		var y1: float = h_at.call(x1)
+		for iz in range(nz):
+			var v0 := float(iz) / float(nz)
+			var v1 := float(iz + 1) / float(nz)
+			var z0 := lerpf(-z_half, z_half, v0)
+			var z1 := lerpf(-z_half, z_half, v1)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(Vector3(x0, y0, z0))
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(Vector3(x0, y0, z1))
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(Vector3(x1, y1, z1))
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(Vector3(x0, y0, z0))
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(Vector3(x1, y1, z1))
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(Vector3(x1, y1, z0))
+	st.generate_normals()
+	shore_mesh = st.commit()
+	var coast := MeshInstance3D.new()
+	coast.mesh = shore_mesh
+	var coast_sh := Shader.new()
+	coast_sh.code = """
+shader_type spatial;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float grain = sin(wpos.x * 1.9 + sin(wpos.z * 0.7) * 1.3) * 0.5 + 0.5;
+	float coast_t = smoothstep(-9.2, -3.4, wpos.x + (grain - 0.5) * 1.4);
+	float wet_t = smoothstep(-2.4, 0.8, wpos.x + (grain - 0.5) * 0.6);
+	vec3 grass = mix(vec3(0.18, 0.34, 0.18), vec3(0.26, 0.42, 0.22), grain);
+	vec3 dry_sand = mix(vec3(0.76, 0.68, 0.50), vec3(0.84, 0.76, 0.58), grain * 0.6);
+	vec3 wet_sand = vec3(0.46, 0.41, 0.30);
+	vec3 col = mix(grass, dry_sand, coast_t);
+	col = mix(col, wet_sand, wet_t);
+	ALBEDO = col;
+	ROUGHNESS = mix(0.88, 0.42, wet_t);
+}
+"""
+	var coast_mat := ShaderMaterial.new()
+	coast_mat.shader = coast_sh
+	coast.material_override = coast_mat
+	add_child(coast)
 
 	var pad := MeshInstance3D.new()
 	var pm := BoxMesh.new()
-	pm.size = Vector3(8.0, 0.22, 6.0)
+	pm.size = Vector3(8.5, 0.24, 6.5)
 	pad.mesh = pm
 	pad.position = Vector3(-12.0, 0.12, 0.0)
 	pad.material_override = PartMeshFactoryScript.make_material(Color(0.32, 0.36, 0.42), 0.2, 0.65, Color(0.16, 0.88, 0.56), 0.35)
 	add_child(pad)
 
+	var seabed := MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(160.0, 2.0, 46.0)
+	seabed.mesh = sbm
+	seabed.position = Vector3(72.0, -2.2, 0.0)
+	seabed.material_override = PartMeshFactoryScript.make_material(Color(0.02, 0.14, 0.30), 0.1, 0.65)
+	add_child(seabed)
+
 	var oc_mesh := get_node_or_null("OceanoMesh") as MeshInstance3D
 	if oc_mesh != null:
+		var om := PlaneMesh.new()
+		om.size = Vector2(150.0, 46.0)
+		om.subdivide_width = 56
+		om.subdivide_depth = 16
+		oc_mesh.mesh = om
+		oc_mesh.position = Vector3(71.0, 0.02, 0.0)
 		var sh := Shader.new()
 		sh.code = OCEAN_WAVE_SHADER
 		var smat := ShaderMaterial.new()
@@ -162,15 +268,7 @@ func desplegar_paracaidas() -> void:
 func _crear_visual_paracaidas() -> void:
 	if _chute_visual != null or jugador == null:
 		return
-	_chute_visual = Node3D.new()
-	var dome := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 1.6
-	sph.height = 1.4
-	dome.mesh = sph
-	dome.position = Vector3(0.0, 2.8, 0.0)
-	dome.material_override = PartMeshFactoryScript.make_material(Color(0.96, 0.42, 0.16), 0.05, 0.72)
-	_chute_visual.add_child(dome)
+	_chute_visual = VisualFX.create_parachute_canopy(Vector3(0.0, 0.85, 0.0))
 	jugador.add_child(_chute_visual)
 
 

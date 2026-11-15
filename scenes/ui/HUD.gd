@@ -184,6 +184,8 @@ func _refrescar_telemetria() -> void:
 	var oscuro: Dictionary = GameState.oscuro_progreso
 	var sol: Dictionary = GameState.sol_progreso
 	var marte: Dictionary = GameState.marte_progreso
+	var es_lanzamiento := GameState.mision_actual == "lanzamiento"
+	var es_retorno := GameState.mision_actual == "retorno_tierra"
 	var es_luna := GameState.mision_actual == "luna"
 	var es_oscuro := GameState.mision_actual == "lado_oscuro"
 	var es_sol := GameState.mision_actual == "sol"
@@ -206,6 +208,22 @@ func _refrescar_telemetria() -> void:
 		_lbl_velocidad.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 		_lbl_distancia.text = GameState.tr_es_en("ZONA: -- (A CIEGAS)", "ZONE: -- (BLIND)")
 		_lbl_distancia.add_theme_color_override("font_color", OrbitalTheme.PALETTE["amber"])
+	elif es_lanzamiento:
+		var alt_m := float(tel.get("altitud", 0.0))
+		_lbl_velocidad.text = "VEL: %.2f | VX %.1f/8.0" % [rapidez, absf(vel_vec.x)]
+		_lbl_velocidad.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"] if alt_m >= 38.0 else OrbitalTheme.PALETTE["text_primary"])
+		dir_objetivo = Vector2(0.0, 1.0)
+		dist_objetivo = maxf(0.0, 38.0 - alt_m)
+		_lbl_distancia.text = GameState.tr_es_en("ÓRBITA LEO: %.1f / 38m" % alt_m, "LEO ORBIT: %.1f / 38m" % alt_m)
+		_lbl_distancia.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"] if alt_m >= 30.0 else OrbitalTheme.PALETTE["text_primary"])
+	elif es_retorno:
+		var alt_m := float(tel.get("altitud", 0.0))
+		_lbl_velocidad.text = "VEL: %.2f (< 7.0)" % rapidez
+		_lbl_velocidad.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"] if rapidez <= 7.0 else OrbitalTheme.PALETTE["amber"])
+		dir_objetivo = Vector2(0.0, -1.0)
+		dist_objetivo = alt_m
+		_lbl_distancia.text = GameState.tr_es_en("REENTRADA: %.1f m" % alt_m, "REENTRY: %.1f m" % alt_m)
+		_lbl_distancia.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"])
 	elif es_luna or es_oscuro or es_marte:
 		var patas_ok := bool(luna.get("patas_intactas", false)) and bool(luna.get("patas_equipadas", false))
 		var vel_lim: float = 5.0 if patas_ok else 2.5
@@ -328,6 +346,20 @@ func _refrescar_telemetria() -> void:
 		var lag_txt := "LAG %.1fs [Q]" % lag if en_cola > 0 else "LAG %.1fs" % lag
 		_lbl_estacion_com.text = "%s | %s" % [para_txt, lag_txt]
 		_lbl_estacion_com.add_theme_color_override("font_color", OrbitalTheme.PALETTE["amber"] if en_cola > 0 else (OrbitalTheme.PALETTE["emerald"] if para_on else OrbitalTheme.PALETTE["text_primary"]))
+	elif es_lanzamiento:
+		var altitud: float = float(tel.get("altitud", 0.0))
+		var dens_atm: float = float(tel.get("densidad_atmosferica", 1.0)) * 100.0
+		_lbl_fase_iss.text = GameState.tr_es_en("ASCENSO: ALT %.1fm | ATM %.0f%%" % [altitud, dens_atm], "ASCENT: ALT %.1fm | ATM %.0f%%" % [altitud, dens_atm])
+		_lbl_fase_iss.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"])
+		_lbl_estacion_com.text = GameState.tr_es_en("G 9.81 m/s² | MAX-Q", "G 9.81 m/s² | MAX-Q")
+		_lbl_estacion_com.add_theme_color_override("font_color", OrbitalTheme.PALETTE["text_primary"])
+	elif es_retorno:
+		var altitud: float = float(tel.get("altitud", 0.0))
+		var para_on := bool(marte.get("paracaidas_desplegado", false))
+		_lbl_fase_iss.text = GameState.tr_es_en("ALT: %.1fm | RECUPERACIÓN" % altitud, "ALT: %.1fm | RECOVERY" % altitud)
+		_lbl_fase_iss.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"])
+		_lbl_estacion_com.text = GameState.tr_es_en("PARA: %s | OCÉANO/TIERRA" % ("ABIERTO" if para_on else "[P]"), "CHUTE: %s | OCEAN/LAND" % ("OPEN" if para_on else "[P]"))
+		_lbl_estacion_com.add_theme_color_override("font_color", OrbitalTheme.PALETTE["emerald"] if para_on else OrbitalTheme.PALETTE["amber"])
 	elif es_luna:
 		var altitud: float = float(tel.get("altitud", 0.0))
 		_lbl_fase_iss.text = GameState.tr_es_en("ALT: %.1fm | G 1.62" % altitud, "ALT: %.1fm | G 1.62" % altitud)
@@ -354,10 +386,12 @@ func _refrescar_telemetria() -> void:
 		_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
 	else:
 		_lbl_temp_senal.text = GameState.tr_es_en("TEMP: %.0f°C | SEÑAL: %.0f%%" % [temp, senal], "TEMP: %.0f°C | SIG: %.0f%%" % [temp, senal])
-		if (es_sol or es_marte) and temp >= 750.0:
+		if (es_sol or es_marte or es_retorno) and temp >= 750.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["danger"])
-		elif (es_sol or es_marte) and temp >= 450.0:
+		elif (es_sol or es_marte or es_retorno) and temp >= 400.0:
 			_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["amber"])
+		elif temp <= -20.0:
+			_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["accent"])
 		else:
 			_lbl_temp_senal.add_theme_color_override("font_color", OrbitalTheme.PALETTE["text_primary"])
 
@@ -381,7 +415,7 @@ func _refrescar_telemetria() -> void:
 		OrbitalTheme.apply_button_variant(_btn_sas, "primary" if sas_on else "ghost")
 		_btn_sas.focus_mode = Control.FOCUS_NONE
 
-	_actualizar_screen_fx(integridad, apagon, temp, es_sol or es_marte)
+	_actualizar_screen_fx(integridad, apagon, temp, es_sol or es_marte or es_retorno)
 	_actualizar_flecha_objetivo(dir_objetivo, dist_objetivo, apagon)
 
 
@@ -397,9 +431,9 @@ func _actualizar_screen_fx(integridad: float, apagon: bool, temp: float, calor_a
 	elif integridad < 60.0:
 		danger = clampf((60.0 - integridad) / 55.0, 0.0, 1.0)
 	var heat := 0.0
-	if calor_activo and temp >= 350.0:
-		heat = clampf((temp - 350.0) / 550.0, 0.0, 1.0)
-	var frost := clampf((-30.0 - temp) / 70.0, 0.0, 1.0) if temp < -30.0 else 0.0
+	if calor_activo and temp >= 320.0:
+		heat = clampf((temp - 320.0) / 520.0, 0.0, 1.0)
+	var frost := clampf((-10.0 - temp) / 65.0, 0.0, 1.0) if temp < -10.0 else 0.0
 	var static_fx := 0.72 if (apagon or blackout) else (clampf((45.0 - senal) / 45.0, 0.0, 0.65) if senal < 45.0 else 0.0)
 	var aberr := maxf(_aberration_pulse, clampf((50.0 - integridad) / 60.0, 0.0, 0.85) if integridad < 50.0 else 0.0)
 	_fx_mat.set_shader_parameter("danger_intensity", danger)
@@ -517,8 +551,8 @@ func _actualizar_hints_controles() -> void:
 
 	if GameState.es_modo_automatico():
 		_lbl_controles_hint.text = GameState.tr_es_en(
-			"AUTOPILOTO [F]: Control automático | L: Bitácora | C: Cámara | Esc: Pausa",
-			"AUTOPILOT [F]: Automated flight | L: Log | C: Camera | Esc: Pause"
+			"AUTOPILOTO ACTIVO [F]: Control automático | L: Bitácora | C: Cámara | Esc: Pausa",
+			"AUTOPILOT ACTIVE [F]: Automated flight | L: Log | C: Camera | Esc: Pause"
 		)
 	elif Input.get_connected_joypads().is_empty():
 		_lbl_controles_hint.text = GameState.tr_es_en(
@@ -541,10 +575,25 @@ func _flecha_para_vector(v: Vector2) -> String:
 
 
 func _obtener_integridad_jugador() -> float:
+	var integridad := 100.0
 	var jugadores := get_tree().get_nodes_in_group("jugador")
 	if not jugadores.is_empty() and jugadores[0].has_method("obtener_integridad"):
-		return float(jugadores[0].obtener_integridad())
-	return 100.0
+		integridad = float(jugadores[0].obtener_integridad())
+	var chm := get_node_or_null("/root/ComponentHealthManager")
+	if chm != null:
+		var ests: Variant = chm.get("estados_piezas")
+		if ests is Dictionary:
+			if ests.is_empty():
+				if not jugadores.is_empty() and not (jugadores[0] as Node3D).visible:
+					return 0.0
+			elif not ests.has(Vector2i.ZERO):
+				return 0.0
+			else:
+				var sum_h := 0.0
+				for v in ests.values():
+					sum_h += float((v as Dictionary).get("salud", 100.0))
+				integridad = minf(integridad, sum_h / float(ests.size()))
+	return integridad
 
 
 func _on_alerta_mision(mensaje: String, tipo: String) -> void:

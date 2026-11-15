@@ -62,7 +62,7 @@ const MISIONES_CONFIG: Dictionary = {
 		"nombre": "Ensamblaje ISS",
 		"subtitulo": "Estación en Órbita (0G)",
 		"presupuesto_max": 14000,
-		"masa_maxima": 3400.0,
+		"masa_maxima": 3650.0,
 		"gravedad": 0.0,
 		"velocidad_acoplamiento_max": 0.35,
 		"fases_iss": ["energia", "habitacion", "laboratorio"],
@@ -1172,11 +1172,15 @@ func cargar_preset_lanzamiento(variante: int = 0) -> void:
 
 func cargar_preset_iss(variante: int = 0) -> void:
 	if variante == 1:
-		# Carguero doble puerto horizontal con refuerzo
+		# Carguero doble bloque RCS con los 3 módulos orbitales sobre puertos dedicados
 		establecer_piezas([
 			{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0), "rot_deg": 0, "stage": 1},
 			{"id_pieza": "puerto_acople", "grid_pos": Vector2i(0, 1), "rot_deg": 0, "stage": 1},
 			{"id_pieza": "modulo_iss_energia", "grid_pos": Vector2i(0, 2), "rot_deg": 0, "stage": 1},
+			{"id_pieza": "puerto_acople", "grid_pos": Vector2i(-1, 1), "rot_deg": 0, "stage": 1},
+			{"id_pieza": "modulo_iss_habitacion", "grid_pos": Vector2i(-1, 2), "rot_deg": 0, "stage": 1},
+			{"id_pieza": "puerto_acople", "grid_pos": Vector2i(1, 1), "rot_deg": 0, "stage": 1},
+			{"id_pieza": "modulo_iss_laboratorio", "grid_pos": Vector2i(1, 2), "rot_deg": 0, "stage": 1},
 			{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1), "rot_deg": 0, "stage": 1},
 			{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0), "rot_deg": 0, "stage": 1},
 			{"id_pieza": "tanque_std", "grid_pos": Vector2i(1, 0), "rot_deg": 0, "stage": 1},
@@ -1188,11 +1192,17 @@ func cargar_preset_iss(variante: int = 0) -> void:
 		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0), "rot_deg": 0, "stage": 1},
 		{"id_pieza": "puerto_acople", "grid_pos": Vector2i(0, 1), "rot_deg": 0, "stage": 1},
 		{"id_pieza": "modulo_iss_energia", "grid_pos": Vector2i(0, 2), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "puerto_acople", "grid_pos": Vector2i(-1, 1), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "modulo_iss_habitacion", "grid_pos": Vector2i(-1, 2), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "puerto_acople", "grid_pos": Vector2i(1, 1), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "modulo_iss_laboratorio", "grid_pos": Vector2i(1, 2), "rot_deg": 0, "stage": 1},
 		{"id_pieza": "rcs_fino", "grid_pos": Vector2i(0, -1), "rot_deg": 0, "stage": 1},
-		{"id_pieza": "tanque_std", "grid_pos": Vector2i(-1, 0), "rot_deg": 0, "stage": 1},
-		{"id_pieza": "tanque_std", "grid_pos": Vector2i(1, 0), "rot_deg": 0, "stage": 1},
-		{"id_pieza": "panel_solar", "grid_pos": Vector2i(-1, 1), "rot_deg": 0, "stage": 1},
-		{"id_pieza": "panel_solar", "grid_pos": Vector2i(1, 1), "rot_deg": 0, "stage": 1}
+		{"id_pieza": "tanque_micro", "grid_pos": Vector2i(-1, 0), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "tanque_micro", "grid_pos": Vector2i(1, 0), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "bloque_rcs", "grid_pos": Vector2i(-2, 0), "rot_deg": 90, "stage": 1},
+		{"id_pieza": "bloque_rcs", "grid_pos": Vector2i(2, 0), "rot_deg": 270, "stage": 1},
+		{"id_pieza": "panel_solar_fijo", "grid_pos": Vector2i(-2, 1), "rot_deg": 0, "stage": 1},
+		{"id_pieza": "panel_solar_fijo", "grid_pos": Vector2i(2, 1), "rot_deg": 0, "stage": 1}
 	])
 
 
@@ -1859,8 +1869,10 @@ func registrar_decision(evento: String, severidad: String = "", fase: String = "
 	var sev := severidad
 	if sev == "":
 		var low := evento.to_lower()
-		if low.find("sin ") >= 0 or low.find("no ") >= 0 or low.find("fallo") >= 0 or low.find("crítico") >= 0 or low.find("critical") >= 0 or low.find("insufficient") >= 0 or low.find("insuficiente") >= 0 or low.find("peligros") >= 0 or low.find("apagón") >= 0 or low.find("blackout") >= 0:
-			sev = "warn" if (low.find("fallo") < 0 and low.find("critical") < 0 and low.find("crítico") < 0) else "crit"
+		if low.find("fallo") >= 0 or low.find("crítico") >= 0 or low.find("critical") >= 0 or low.find("apagón") >= 0 or low.find("blackout") >= 0 or low.find("rotas") >= 0 or low.find("broken") >= 0 or low.find("impacto") >= 0:
+			sev = "crit"
+		elif low.find("sin ") >= 0 or low.find("no ") >= 0 or low.find("insufficient") >= 0 or low.find("insuficiente") >= 0 or low.find("peligros") >= 0 or low.find("asimétrico") >= 0 or low.find("asymmetric") >= 0 or low.find("negativo") >= 0 or low.find("negative") >= 0 or low.find("reserva") >= 0 or low.find("reserve") >= 0 or low.find("frágil") >= 0 or low.find("fragile") >= 0 or low.find("ajustada") >= 0 or low.find("tight") >= 0:
+			sev = "warn"
 		else:
 			sev = "ok"
 	var tree := get_tree() if is_inside_tree() else null

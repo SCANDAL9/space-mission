@@ -302,6 +302,20 @@ static func apply_world_environment(world_env: WorldEnvironment, profile: String
 			env.ambient_light_color = Color(0.52, 0.64, 0.82)
 			env.ambient_light_energy = 0.76
 			env.glow_intensity = 0.42
+		"lanzamiento":
+			env.background_mode = Environment.BG_COLOR
+			env.background_color = Color(0.14, 0.34, 0.62)
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.ambient_light_color = Color(0.45, 0.58, 0.78)
+			env.ambient_light_energy = 0.65
+			env.glow_intensity = 0.40
+		"retorno_tierra":
+			env.background_mode = Environment.BG_COLOR
+			env.background_color = Color(0.02, 0.04, 0.09)
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.ambient_light_color = Color(0.42, 0.54, 0.76)
+			env.ambient_light_energy = 0.62
+			env.glow_intensity = 0.42
 
 
 static func create_spherical_starfield(parent: Node3D, count: int = 850, radius: float = 155.0, seed_val: int = 42, include_backdrop_dome: bool = true) -> Node3D:
@@ -395,7 +409,7 @@ static func create_terrain_ground(parent: Node3D, size: Vector3, low_col: Color,
 	return visual
 
 
-static func create_displaced_rocks(parent: Node3D, count: int, x_min: float, x_max: float, avoid_x: float, avoid_radius: float, base_col: Color, seed_val: int) -> void:
+static func create_displaced_rocks(parent: Node3D, count: int, x_min: float, x_max: float, avoid_x: float, avoid_radius: float, base_col: Color, seed_val: int, add_collision: bool = false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var rock_mat := make_textured_pbr(base_col, 0.06, 0.92, Color.BLACK, 0.0, "rock_%d" % seed_val, 0.26, 2.8, 0.62, Vector3(2.4, 2.4, 2.4), true)
@@ -435,10 +449,22 @@ static func create_displaced_rocks(parent: Node3D, count: int, x_min: float, x_m
 
 		var roca := MeshInstance3D.new()
 		roca.mesh = st.commit()
-		roca.position = Vector3(rx, 0.92 + rad * 0.16, rng.randf_range(-2.8, 2.2))
+		var hazard_plane := add_collision and (i % 3 == 0) and absf(rx - avoid_x) >= avoid_radius + 0.9
+		var rz := rng.randf_range(-0.28, 0.28) if hazard_plane else rng.randf_range(-2.8, 2.2)
+		roca.position = Vector3(rx, 0.92 + rad * 0.16, rz)
 		roca.rotation.y = rng.randf_range(0.0, TAU)
 		roca.material_override = rock_mat
 		parent.add_child(roca)
+		if hazard_plane:
+			var body := StaticBody3D.new()
+			body.name = "RocaObstaculo_%d" % i
+			body.add_to_group("roca_obstaculo")
+			var col := CollisionShape3D.new()
+			var sp := SphereShape3D.new()
+			sp.radius = rad * 0.72
+			col.shape = sp
+			body.add_child(col)
+			roca.add_child(body)
 
 
 static func create_cratered_moonlet_mesh(radius: float, seed_val: int) -> ArrayMesh:
@@ -670,4 +696,55 @@ static func create_earth_backdrop(parent: Node3D, pos: Vector3, radius: float, n
 	rig.add_child(atmo)
 
 	return {"rig": rig, "clouds": clouds}
+
+
+static func create_parachute_canopy(anchor: Vector3 = Vector3.ZERO) -> Node3D:
+	var root_n := Node3D.new()
+	root_n.name = "ParacaidasVisual"
+	root_n.position = anchor
+
+	var domo := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 1.68
+	cone.bottom_radius = 0.62
+	cone.height = 0.72
+	domo.mesh = cone
+	domo.position = Vector3(0.0, 1.56, 0.0)
+	domo.material_override = make_textured_pbr(Color(0.96, 0.44, 0.14), 0.1, 0.72, Color(0.45, 0.16, 0.04), 0.14, "chute_ripstop", 0.3, 1.6, 0.25, Vector3(4.0, 2.0, 4.0))
+	root_n.add_child(domo)
+
+	var banda := MeshInstance3D.new()
+	var banda_cyl := CylinderMesh.new()
+	banda_cyl.top_radius = 1.74
+	banda_cyl.bottom_radius = 1.32
+	banda_cyl.height = 0.22
+	banda.mesh = banda_cyl
+	banda.position = Vector3(0.0, 1.82, 0.0)
+	banda.material_override = make_ceramic_material(Color(0.96, 0.96, 0.98))
+	root_n.add_child(banda)
+
+	var cuerda_mat := StandardMaterial3D.new()
+	cuerda_mat.albedo_color = Color(0.88, 0.90, 0.94)
+	cuerda_mat.metallic = 0.3
+	cuerda_mat.roughness = 0.45
+	var top_attach := Vector3(0.0, 0.02, 0.0)
+	for riser_end in [
+		Vector3(-0.76, 1.24, -0.26),
+		Vector3(-0.30, 1.24, 0.34),
+		Vector3(0.30, 1.24, -0.34),
+		Vector3(0.76, 1.24, 0.26)
+	]:
+		var delta_v: Vector3 = riser_end - top_attach
+		var cuerda := MeshInstance3D.new()
+		var line_cyl := CylinderMesh.new()
+		line_cyl.top_radius = 0.022
+		line_cyl.bottom_radius = 0.022
+		line_cyl.height = delta_v.length()
+		cuerda.mesh = line_cyl
+		cuerda.position = (top_attach + riser_end) * 0.5
+		cuerda.basis = Basis(Quaternion(Vector3.UP, delta_v.normalized()))
+		cuerda.material_override = cuerda_mat
+		root_n.add_child(cuerda)
+
+	return root_n
 

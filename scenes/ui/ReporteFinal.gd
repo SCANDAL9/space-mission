@@ -110,7 +110,22 @@ func _cargar_reporte() -> void:
 	var dur_txt := "%02d:%02d" % [mins, secs]
 
 	var detalle_mision := ""
-	if GameState.mision_actual == "luna":
+	if GameState.mision_actual == "lanzamiento":
+		var alt_f := float(resumen.get("altitud_final", tel.get("altitud", 0.0)))
+		var maxq_f := float(resumen.get("max_q_pico", 0.0))
+		detalle_mision = GameState.tr_es_en(
+			"Ascenso LEO · Altitud: %.1f m | Max-Q Pico: %.1f%% | Duración: %s" % [alt_f, maxq_f * 100.0, dur_txt],
+			"LEO Ascent · Altitude: %.1f m | Peak Max-Q: %.1f%% | Duration: %s" % [alt_f, maxq_f * 100.0, dur_txt]
+		)
+	elif GameState.mision_actual == "retorno_tierra":
+		var vel_r := float(resumen.get("velocidad_impacto", tel.get("velocidad", Vector2.ZERO).length()))
+		var zona_r := str(resumen.get("zona", GameState.tr_es_en("Océano / Tierra", "Ocean / Land")))
+		var para_r := bool(resumen.get("paracaidas_desplegado", GameState.marte_progreso.get("paracaidas_desplegado", false)))
+		detalle_mision = GameState.tr_es_en(
+			"Retorno Tierra (%s) · Velocidad: %.2f m/s | Paracaídas: %s | Duración: %s" % [zona_r, vel_r, "Sí" if para_r else "No", dur_txt],
+			"Earth Return (%s) · Speed: %.2f m/s | Parachutes: %s | Duration: %s" % [zona_r, vel_r, "Yes" if para_r else "No", dur_txt]
+		)
+	elif GameState.mision_actual == "luna":
 		var luna: Dictionary = GameState.luna_progreso
 		var vel_alunizaje: float = float(resumen.get("velocidad_alunizaje", luna.get("velocidad_impacto_final", 0.0)))
 		var patas_eq := bool(luna.get("patas_equipadas", false))
@@ -288,7 +303,11 @@ func _renderizar_decisiones(resumen: Dictionary, tel: Dictionary) -> void:
 		for item in structured:
 			if item is Dictionary:
 				var msg: String = str(item.get("texto", item.get("mensaje", "")))
-				var sev: String = str(item.get("severidad", _clasificar_severidad_texto(msg)))
+				var raw_sev: String = str(item.get("severidad", "")).to_lower()
+				var sev := "danger" if raw_sev in ["danger", "crit", "fail"] else ("warning" if raw_sev in ["warning", "warn"] else "")
+				var fallback_sev := _clasificar_severidad_texto(msg)
+				if sev == "" or (sev == "ok" and fallback_sev != "ok") or (raw_sev == "ok" and fallback_sev != "ok"):
+					sev = fallback_sev
 				var fase: String = str(item.get("fase", "vuelo"))
 				var t_ev: float = float(item.get("tiempo", 0.0))
 				_agregar_fila_decision(msg, sev, fase, t_ev)

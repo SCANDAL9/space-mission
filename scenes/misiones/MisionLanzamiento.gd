@@ -7,6 +7,7 @@ const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
 const RocketSolverScript := preload("res://core/RocketSolver.gd")
+const VisualFX := preload("res://assets/VisualFXLibrary.gd")
 
 const TARGET_ORBIT_ALT_M: float = 38.0
 const TARGET_ORBIT_VX: float = 8.0
@@ -23,8 +24,20 @@ var _tiempo_en_leo: float = 0.0
 var _pad_clamps_node: Node3D = null
 
 
+func _inicializar_gamestate() -> void:
+	if GameState.mision_actual != "lanzamiento":
+		GameState.configurar_mision("lanzamiento")
+	if GameState.piezas_instaladas.is_empty():
+		GameState.cargar_preset_lanzamiento(0)
+		GameState.preparar_vuelo()
+	elif not GameState.telemetria.get("decisiones_log", []).is_empty() or float(GameState.telemetria.get("tiempo_mision_seg", 0.0)) > 0.01:
+		GameState.preparar_vuelo()
+
+
 func _ready() -> void:
+	_inicializar_gamestate()
 	_world_env = get_node_or_null("WorldEnvironment") as WorldEnvironment
+	VisualFX.apply_world_environment(_world_env, "lanzamiento")
 	_construir_plataforma_tierra()
 
 	var nave_scene := load("res://scenes/nave/NaveJugador.tscn") as PackedScene
@@ -51,38 +64,101 @@ func _ready() -> void:
 
 
 func _construir_plataforma_tierra() -> void:
+	# Cielo atmosférico vertical (horizonte celeste -> estratosfera azul profunda)
+	var sky_plane := MeshInstance3D.new()
+	var sq := QuadMesh.new()
+	sq.size = Vector2(260.0, 180.0)
+	sky_plane.mesh = sq
+	sky_plane.position = Vector3(0.0, 52.0, -48.0)
+	sky_plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sky_sh := Shader.new()
+	sky_sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never;
+void fragment() {
+	float h = clamp(UV.y, 0.0, 1.0);
+	vec3 horizon = vec3(0.58, 0.78, 0.94);
+	vec3 mid_sky = vec3(0.18, 0.44, 0.76);
+	vec3 space_top = vec3(0.02, 0.05, 0.14);
+	vec3 col = mix(horizon, mid_sky, smoothstep(0.0, 0.42, h));
+	col = mix(col, space_top, smoothstep(0.38, 0.95, h));
+	ALBEDO = col;
+}
+"""
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = sky_sh
+	sky_plane.material_override = sky_mat
+	add_child(sky_plane)
+
 	var pad_mesh := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(88.0, 2.0, 8.0)
+	bm.size = Vector3(140.0, 2.0, 28.0)
 	pad_mesh.mesh = bm
 	pad_mesh.position = Vector3(0.0, -1.0, 0.0)
-	pad_mesh.material_override = PartMeshFactoryScript.make_material(Color(0.22, 0.34, 0.24), 0.05, 0.88)
+	pad_mesh.material_override = VisualFX.make_textured_pbr(Color(0.20, 0.34, 0.22), 0.05, 0.92, Color.BLACK, 0.0, "earth_grass", 0.5, 2.2, 0.2, Vector3(12.0, 1.0, 3.0))
 	add_child(pad_mesh)
 
 	var apron := MeshInstance3D.new()
 	var am := BoxMesh.new()
-	am.size = Vector3(12.0, 0.25, 6.0)
+	am.size = Vector3(14.0, 0.34, 8.0)
 	apron.mesh = am
-	apron.position = Vector3(0.0, 0.12, 0.0)
-	apron.material_override = PartMeshFactoryScript.make_material(Color(0.32, 0.35, 0.40), 0.25, 0.72)
+	apron.position = Vector3(0.0, 0.14, 0.0)
+	apron.material_override = VisualFX.make_textured_pbr(Color(0.30, 0.33, 0.38), 0.25, 0.74, Color.BLACK, 0.0, "concrete_pad")
 	add_child(apron)
 
-	var tower := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(1.1, 10.0, 1.1)
-	tower.mesh = tm
-	tower.position = Vector3(-3.2, 5.0, -0.6)
-	tower.material_override = PartMeshFactoryScript.make_material(Color(0.76, 0.28, 0.22), 0.45, 0.55)
+	var trench := MeshInstance3D.new()
+	var trm := BoxMesh.new()
+	trm.size = Vector3(3.6, 0.16, 4.4)
+	trench.mesh = trm
+	trench.position = Vector3(0.0, 0.26, 0.0)
+	trench.material_override = VisualFX.make_titanium_material(Color(0.14, 0.16, 0.20))
+	add_child(trench)
+
+	# Torre umbilical reticulada de acero + grúa superior + brazo umbilical
+	var tower := Node3D.new()
+	tower.name = "UmbilicalGantry"
+	tower.position = Vector3(-3.3, 0.0, -0.4)
+	var steel_mat := VisualFX.make_titanium_material(Color(0.34, 0.38, 0.44))
+	var orange_mat := PartMeshFactoryScript.make_material(Color(0.84, 0.34, 0.16), 0.4, 0.52)
+	for cx in [-0.52, 0.52]:
+		for cz in [-0.52, 0.52]:
+			var col := MeshInstance3D.new()
+			var cm := BoxMesh.new()
+			cm.size = Vector3(0.16, 10.6, 0.16)
+			col.mesh = cm
+			col.position = Vector3(cx, 5.3, cz)
+			col.material_override = steel_mat
+			tower.add_child(col)
+	for h_lvl in [1.4, 3.2, 5.0, 6.8, 8.6, 10.2]:
+		var plat_b := MeshInstance3D.new()
+		var pm_b := BoxMesh.new()
+		pm_b.size = Vector3(1.24, 0.14, 1.24)
+		plat_b.mesh = pm_b
+		plat_b.position = Vector3(0.0, h_lvl, 0.0)
+		plat_b.material_override = orange_mat if h_lvl >= 8.5 else steel_mat
+		tower.add_child(plat_b)
+	for arm_y in [4.8, 7.6]:
+		var arm := MeshInstance3D.new()
+		var am_s := BoxMesh.new()
+		am_s.size = Vector3(2.2, 0.16, 0.20)
+		arm.mesh = am_s
+		arm.position = Vector3(1.4, arm_y, 0.25)
+		arm.material_override = orange_mat
+		tower.add_child(arm)
 	add_child(tower)
 
-	for alt in [18.0, 32.0, 44.0]:
-		var cloud := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(18.0, 1.2, 3.0)
-		cloud.mesh = cm
-		cloud.position = Vector3(14.0 if int(alt) % 2 == 0 else -16.0, alt, -12.0)
-		cloud.material_override = PartMeshFactoryScript.make_material(Color(0.92, 0.96, 1.0, 0.45), 0.0, 0.95)
-		add_child(cloud)
+	var cloud_mat := PartMeshFactoryScript.make_material(Color(0.95, 0.97, 1.0, 0.52), 0.0, 0.95)
+	for cluster in [Vector3(-12.5, 11.5, -24.0), Vector3(11.5, 12.5, -24.0), Vector3(17.0, 38.0, -24.0)]:
+		for off in [Vector3(-2.0, 0.0, 0.0), Vector3(0.0, 0.65, 0.4), Vector3(2.1, -0.1, -0.2)]:
+			var puff := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 2.1
+			sm.height = 1.8
+			puff.mesh = sm
+			puff.position = cluster + off
+			puff.material_override = cloud_mat
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(puff)
 
 	_pad_clamps_node = tower
 

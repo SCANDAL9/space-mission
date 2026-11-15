@@ -8,6 +8,8 @@ extends Node3D
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
+const VFXPoolScript := preload("res://core/VFXPool3D.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -45,6 +47,7 @@ var _telemetria_sync_timer: float = 0.0
 var _pulse_time: float = 0.0
 var _apagon_loggeado: bool = false
 var _sombra_loggeada: bool = false
+var _frio_extremo_loggeado: bool = false
 
 
 func _ready() -> void:
@@ -109,6 +112,7 @@ func _inicializar_gamestate() -> void:
 	_cooldown_impacto = 0.0
 	_apagon_loggeado = false
 	_sombra_loggeada = false
+	_frio_extremo_loggeado = false
 
 	GameState.telemetria["iluminacion_solar"] = 1.0
 	GameState.telemetria["senal_tierra"] = 100.0
@@ -177,7 +181,8 @@ func _construir_terreno_y_zonas() -> void:
 		if luz_relleno is OmniLight3D:
 			(luz_relleno as OmniLight3D).omni_range = 75.0
 
-	VisualFX.create_displaced_rocks(superficie_lunar, 24, -36.0, 36.0, ZONA_OBJETIVO_X, 5.0, Color(0.27, 0.29, 0.34), 8041969)
+	VisualFX.create_displaced_rocks(superficie_lunar, 24, -36.0, 36.0, ZONA_OBJETIVO_X, 5.4, Color(0.27, 0.29, 0.34), 8041969, true)
+	OrbitalDepotScript.spawnear_depositos_en_mision(self, "lado_oscuro")
 	var pad_info: Dictionary = VisualFX.create_landing_pad_visual(superficie_lunar, Vector3(ZONA_OBJETIVO_X, 1.06, 0.0), RADIO_ZONA_SEGURA, "PlataformaCaraOculta")
 	pad_mat = pad_info.get("pad_mat")
 	beacon_mats = pad_info.get("beacon_mats", [])
@@ -205,7 +210,7 @@ func _instanciar_jugador() -> void:
 	if jugador is RigidBody3D:
 		var rb := jugador as RigidBody3D
 		rb.gravity_scale = GRAVEDAD_LUNAR / 9.8
-		rb.linear_velocity = Vector3(1.15, 0.1, 0.0)
+		rb.linear_velocity = Vector3(1.55, -0.05, 0.0)
 		rb.angular_velocity = Vector3.ZERO
 		rb.axis_lock_linear_z = true
 		rb.axis_lock_angular_x = true
@@ -252,6 +257,20 @@ func attempt_deploy_relay() -> Dictionary:
 
 	GameState.oscuro_progreso["repetidor_desplegado"] = true
 	GameState.oscuro_progreso["repetidor_en_linea_vista"] = en_vista
+
+	# Desacoplar físicamente satelite_rep de la nave (reduce masa y actualiza CoM)
+	if jugador.has_method("desacoplar_submodulo"):
+		var detached_rep := [false]
+		var rep_body: Variant = jugador.desacoplar_submodulo(func(item: Dictionary) -> bool:
+			if detached_rep[0]:
+				return false
+			if str(item.get("id_pieza", "")) == "satelite_rep":
+				detached_rep[0] = true
+				return true
+			return false
+		, Vector3(0.0, 1.4, 0.0))
+		if rep_body != null and is_instance_valid(rep_body):
+			rep_body.queue_free()
 
 	_crear_repetidor_orbital(jugador.global_position + Vector3(0.0, 1.4, -0.4), en_vista)
 
@@ -328,6 +347,12 @@ func _physics_process(delta: float) -> void:
 	_actualizar_color_pad(rapidez, limite)
 	_actualizar_telemetria(altitud, delta)
 
+	if altitud < 6.5 and float(GameState.telemetria.get("combustible", 0.0)) > 0.0:
+		var ctrl := jugador.get_node_or_null("ControlVuelo")
+		var th := float(ctrl.get("throttle_actual")) if ctrl != null and "throttle_actual" in ctrl else 0.0
+		if th > 0.15:
+			VFXPoolScript.emit_regolith_dust(self, Vector3(jugador.global_position.x, 1.08, 0.0), th, altitud)
+
 	if jugador is RigidBody3D:
 		var rb := jugador as RigidBody3D
 		var tocando_suelo := altitud <= 0.16 or rb.get_contact_count() > 0
@@ -378,10 +403,29 @@ func _actualizar_iluminacion_y_senal(delta: float) -> void:
 				"Entered lunar shadow zone (X=%.1f m): solar panels offline."
 			) % pos_x)
 
-		# Drenaje eléctrico por calefacción y aviónica nocturna
+		# Drenaje eléctrico por calefacción y aviónica nocturna criogénica (< -60°C)
+		var temp_now := maxf(-110.0, float(GameState.telemetria.get("temperatura", 20.0)) - 18.0 * delta)
+		GameState.telemetria["temperatura"] = temp_now
+		var frio_extremo := temp_now < -60.0
+		GameState.oscuro_progreso["frio_extremo_activo"] = frio_extremo
+		var consumo_mult := 2.2 if frio_extremo else 1.0
 		var eng: float = float(GameState.telemetria.get("energia", 0.0))
-		GameState.telemetria["energia"] = maxf(0.0, eng - CONSUMO_SOMBRA_ENERGIA * delta)
-		GameState.telemetria["temperatura"] = maxf(-110.0, float(GameState.telemetria.get("temperatura", 20.0)) - 14.0 * delta)
+		GameState.telemetria["energia"] = maxf(0.0, eng - CONSUMO_SOMBRA_ENERGIA * consumo_mult * delta)
+		if frio_extremo and not _frio_extremo_loggeado:
+			_frio_extremo_loggeado = true
+			GameState.emitir_alerta(
+				GameState.tr_es_en(
+					"¡Frío criogénico (< -60°C)! Calefacción térmica consumiendo batería al 220%.",
+					"Cryogenic cold (< -60°C)! Thermal heaters drawing 220% battery."
+				),
+				"warning"
+			)
+			GameState.registrar_decision(
+				GameState.tr_es_en(
+					"Eclipse lunar extremo (%.0f°C): activada calefacción criogénica de respaldo.",
+					"Deep lunar eclipse (%.0f°C): backup cryogenic heaters active."
+				) % temp_now
+			)
 
 		if rep_ok:
 			GameState.telemetria["senal_tierra"] = 85.0
@@ -399,7 +443,9 @@ func _actualizar_iluminacion_y_senal(delta: float) -> void:
 				GameState.emitir_alerta(GameState.tr_es_en("¡SEÑAL PERDIDA! Vuelo a ciegas en cara oculta.", "SIGNAL LOST! Flying blind on far side."), "danger")
 	else:
 		GameState.telemetria["senal_tierra"] = 100.0
-		GameState.telemetria["temperatura"] = minf(20.0, float(GameState.telemetria.get("temperatura", 20.0)) + 10.0 * delta)
+		var temp_sun := minf(20.0, float(GameState.telemetria.get("temperatura", 20.0)) + 10.0 * delta)
+		GameState.telemetria["temperatura"] = temp_sun
+		GameState.oscuro_progreso["frio_extremo_activo"] = temp_sun < -60.0
 		GameState.oscuro_progreso["en_apagon"] = false
 
 

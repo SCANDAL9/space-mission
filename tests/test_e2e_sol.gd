@@ -87,11 +87,30 @@ func _run_tests(gs: Node) -> void:
 	await physics_frame
 
 	var nav_ok := get_nodes_in_group("jugador")[0] as RigidBody3D
+	# Verificar gravedad 1/r² y que lejos del perihelio no avanza el escaneo
+	var g_far: Vector2 = mision_ok.obtener_aceleracion_orbital(Vector2(0.0, -2.0))
+	var g_close: Vector2 = mision_ok.obtener_aceleracion_orbital(Vector2(0.0, 4.2))
+	_check(g_close.length() > g_far.length() * 3.0, "Gravedad solar debe seguir ley inversa del cuadrado 1/r²")
+	var start_scan: Dictionary = mision_ok.evaluate_thermal_and_scan_step(0.5)
+	_check(is_zero_approx(float(start_scan.get("escaneo_progreso", -1.0))), "Flotando en posición inicial lejos del perihelio no debe escanear")
+
 	nav_ok.global_position = mision_ok.get_perihelion_position()
 	nav_ok.rotation = Vector3.ZERO
 	var step_shield: Dictionary = mision_ok.evaluate_thermal_and_scan_step(0.25)
 	_check(bool(step_shield.get("escudo_alineado", false)), "Con nariz al Sol el escudo debe quedar alineado")
 	_check(float(step_shield.get("flujo_neto", 99.0)) < 0.0, "Con escudo alineado y 2 radiadores debe disipar más calor del que entra")
+
+	# Verificar ciclo CME: alerta -> llamarada activa
+	mision_ok.trigger_cme_for_test(0.03)
+	_check(mision_ok.get_cme_state() == "warning", "CME debe iniciar en estado de alerta")
+	for _c in range(10):
+		await physics_frame
+	_check(mision_ok.get_cme_state() == "active", "CME debe pasar a erupción plasma activa tras alerta")
+	nav_ok.global_position = mision_ok.get_perihelion_position()
+	nav_ok.linear_velocity = Vector3.ZERO
+	nav_ok.angular_velocity = Vector3.ZERO
+	mision_ok._cme_active_timer = 0.0
+	gs.sol_progreso["cme_estado"] = "calma"
 
 	# Girar +90 grados para que el lado derecho (+X, espectrómetro) apunte al Sol (+Y)
 	nav_ok.rotation = Vector3(0.0, 0.0, PI * 0.5)
@@ -102,13 +121,19 @@ func _run_tests(gs: Node) -> void:
 	_check(float(gs.sol_progreso["escaneo_progreso"]) >= 100.0, "Exponer espectrómetro lateral en perihelio debe completar escaneo al 100%")
 	_check(float(gs.telemetria["temperatura"]) > 150.0, "Escanear de lado debe elevar significativamente la temperatura")
 
-	# Regresar nariz al Sol para enfriar por debajo de 650 C y completar misión
+	# Regresar nariz al Sol dentro del perihelio no debe completar sin encendido de escape (> 9.2 m)
 	nav_ok.rotation = Vector3.ZERO
-	for _i in range(40):
+	for _i in range(25):
+		mision_ok.evaluate_thermal_and_scan_step(0.25)
+	_check(not _mision_finalizada_recibida, "No debe completar Misión Solar sin salir de la zona crítica mediante encendido de escape")
+
+	# Ejecutar salida fuera de zona crítica (> 9.2 m) y enfriar por debajo de 300 C
+	nav_ok.global_position = mision_ok.SOL_POS + Vector3(0.0, -9.6, 0.0)
+	for _i in range(45):
 		mision_ok.evaluate_thermal_and_scan_step(0.25)
 		if _mision_finalizada_recibida:
 			break
-	_check(_mision_finalizada_recibida and _mision_finalizada_exito, "Completar escaneo y enfriar con escudo debe emitir mision_finalizada(true)")
+	_check(_mision_finalizada_recibida and _mision_finalizada_exito, "Completar escaneo, enfriar < 300C y escapar de zona crítica debe emitir mision_finalizada(true)")
 	_check(int(gs.telemetria["ciencia_obtenida"]) >= 200, "Misión Solar exitosa debe otorgar ciencia coronal + bonus escudo/radiador")
 
 	mision_ok.queue_free()

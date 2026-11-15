@@ -236,18 +236,51 @@ func desprender_y_explotar_pieza(gp: Vector2i, causa: String = "") -> void:
 	var est: Dictionary = estados_piezas[gp]
 	var id_p := str(est.get("id_pieza", ""))
 	var world_pos := _nave.to_global(Vector3(gp.x * 0.9, gp.y * 0.9, 0.0)) if (_nave != null and is_instance_valid(_nave)) else Vector3.ZERO
-	_spawn_explosion_multicapa(world_pos, 1.35 if gp == Vector2i.ZERO else 0.85)
+	_spawn_explosion_multicapa(world_pos, 1.85 if gp == Vector2i.ZERO else 1.05)
 	_log_evento("FALLO", "Fallo catastrófico de %s (%d,%d): %s" % [id_p, gp.x, gp.y, causa], "")
 	pieza_desprendida.emit(gp, id_p, causa)
 
 	if gp == Vector2i.ZERO:
-		estados_piezas.erase(gp)
+		var extra_gps: Array = []
+		for k in estados_piezas.keys():
+			if k != Vector2i.ZERO:
+				extra_gps.append(k)
+		estados_piezas.clear()
+		if _nave != null and is_instance_valid(_nave):
+			if _nave.has_method("desacoplar_submodulo"):
+				for k2 in extra_gps:
+					var p2: Vector3 = _nave.to_global(Vector3(float(k2.x) * 0.9, float(k2.y) * 0.9, 0.0))
+					_spawn_explosion_multicapa(p2, 0.78)
+				_nave.desacoplar_submodulo(func(_it: Dictionary) -> bool:
+					return true,
+					Vector3(_rng.randf_range(-3.6, 3.6), _rng.randf_range(1.6, 4.4), 0.0)
+				)
+			_nave.visible = false
 		salud_actualizada.emit()
 		var gs := get_node_or_null("/root/GameState")
-		if gs != null and not bool(gs.telemetria.get("_mision_ya_finalizada", false)):
-			gs.telemetria["_mision_ya_finalizada"] = true
-			gs.finalizar_mision(false, {"motivo": "Destrucción del núcleo de comando (%s)" % causa})
+		if gs != null:
+			gs.marte_progreso["paracaidas_desplegado"] = false
+			gs.emitir_alerta(
+				gs.tr_es_en(
+					"¡FALLO ESTRUCTURAL CRÍTICO! Desintegración de la nave (%s)" % causa,
+					"CRITICAL STRUCTURAL FAILURE! Vehicle breakup (%s)" % causa
+				),
+				"danger"
+			)
+			if not bool(gs.telemetria.get("_mision_ya_finalizada", false)):
+				gs.telemetria["_mision_ya_finalizada"] = true
+				gs.finalizar_mision(false, {"motivo": "Destrucción del núcleo de comando (%s)" % causa})
 		return
+
+	var gs_part := get_node_or_null("/root/GameState")
+	if gs_part != null:
+		gs_part.emitir_alerta(
+			gs_part.tr_es_en(
+				"¡DESPRENDIMIENTO! Falla estructural de %s (%d,%d)" % [id_p, gp.x, gp.y],
+				"STRUCTURAL BREAKUP! %s failed at (%d,%d)" % [id_p, gp.x, gp.y]
+			),
+			"danger"
+		)
 
 	estados_piezas.erase(gp)
 	if _nave != null and is_instance_valid(_nave) and _nave.has_method("desacoplar_submodulo"):
@@ -302,44 +335,98 @@ func _spawn_explosion_multicapa(world_pos: Vector3, escala: float = 1.0) -> void
 	flash.omni_range = 12.0 * escala
 	fx_root.add_child(flash)
 
-	# Capa 2: Esfera / onda expansiva aditiva
+	# Capa 2: Halo de choque aditivo suave (sin discos planos translúcidos)
 	var shock := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.45 * escala
-	sph.height = 0.9 * escala
+	sph.radius = 0.72 * escala
+	sph.height = 1.44 * escala
 	shock.mesh = sph
-	var smat := StandardMaterial3D.new()
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(1.0, 0.72, 0.28, 0.85)
-	smat.emission_enabled = true
-	smat.emission = Color(1.0, 0.55, 0.15)
-	smat.emission_energy_multiplier = 3.2
+	var shock_sh := Shader.new()
+	shock_sh.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never;
+uniform float alpha_mult = 1.0;
+void fragment() {
+	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
+	float core = pow(ndv, 2.2);
+	vec3 col = mix(vec3(1.0, 0.35, 0.06), vec3(1.0, 0.88, 0.45), core);
+	ALBEDO = col * 2.6;
+	ALPHA = core * 0.55 * alpha_mult;
+}
+"""
+	var smat := ShaderMaterial.new()
+	smat.shader = shock_sh
 	shock.material_override = smat
 	fx_root.add_child(shock)
 
-	# Capa 3: Partículas GPUParticles3D (chispas + humo/brasas)
+	# Capa 3: Partículas GPUParticles3D (bola de fuego + brasas + humo oscuro)
 	var pts := GPUParticles3D.new()
-	pts.amount = int(round(36.0 * escala))
-	pts.lifetime = 0.85
+	pts.amount = int(round(56.0 * escala))
+	pts.lifetime = 0.95
 	pts.one_shot = true
 	pts.explosiveness = 0.95
 	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 0.0, 0.0)
+	pmat.direction = Vector3(0.0, 0.25, 0.0)
 	pmat.spread = 180.0
-	pmat.initial_velocity_min = 3.5 * escala
-	pmat.initial_velocity_max = 10.5 * escala
+	pmat.initial_velocity_min = 4.5 * escala
+	pmat.initial_velocity_max = 13.5 * escala
 	pmat.gravity = Vector3.ZERO
-	pmat.scale_min = 0.18
-	pmat.scale_max = 0.55
-	pmat.color = Color(1.0, 0.58, 0.18, 0.95)
+	pmat.scale_min = 0.14
+	pmat.scale_max = 0.46
+	pmat.color = Color(1.0, 0.56, 0.14, 0.96)
+	var fire_grad := Gradient.new()
+	fire_grad.set_color(0, Color(1.0, 0.92, 0.52, 0.98))
+	fire_grad.add_point(0.32, Color(1.0, 0.42, 0.08, 0.92))
+	fire_grad.add_point(0.68, Color(0.28, 0.20, 0.18, 0.65))
+	fire_grad.set_color(fire_grad.get_point_count() - 1, Color(0.16, 0.16, 0.18, 0.0))
+	var fire_tex := GradientTexture1D.new()
+	fire_tex.gradient = fire_grad
+	pmat.color_ramp = fire_tex
 	pts.process_material = pmat
 	var qm := SphereMesh.new()
-	qm.radius = 0.14
-	qm.height = 0.28
+	qm.radius = 0.18
+	qm.height = 0.36
+	var fbm := StandardMaterial3D.new()
+	fbm.vertex_color_use_as_albedo = true
+	fbm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fbm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fbm.emission_enabled = true
+	fbm.emission = Color(1.0, 0.48, 0.12)
+	fbm.emission_energy_multiplier = 2.4
+	qm.material = fbm
 	pts.draw_pass_1 = qm
 	pts.emitting = true
 	fx_root.add_child(pts)
+
+	# Capa 3b: Chispas incandescentes de alta velocidad
+	var sparks := GPUParticles3D.new()
+	sparks.amount = int(round(36.0 * escala))
+	sparks.lifetime = 0.65
+	sparks.one_shot = true
+	sparks.explosiveness = 0.96
+	var sp_mat := ParticleProcessMaterial.new()
+	sp_mat.particle_flag_align_y = true
+	sp_mat.direction = Vector3(0.0, 0.2, 0.0)
+	sp_mat.spread = 180.0
+	sp_mat.initial_velocity_min = 8.0 * escala
+	sp_mat.initial_velocity_max = 18.0 * escala
+	sp_mat.gravity = Vector3.ZERO
+	sp_mat.scale_min = 0.5
+	sp_mat.scale_max = 1.2
+	sp_mat.color = Color(1.0, 0.82, 0.35, 1.0)
+	sparks.process_material = sp_mat
+	var sp_mesh := BoxMesh.new()
+	sp_mesh.size = Vector3(0.045, 0.24, 0.045)
+	var sp_surf := StandardMaterial3D.new()
+	sp_surf.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sp_surf.albedo_color = Color(1.0, 0.88, 0.48)
+	sp_surf.emission_enabled = true
+	sp_surf.emission = Color(1.0, 0.72, 0.22)
+	sp_surf.emission_energy_multiplier = 3.8
+	sp_mesh.material = sp_surf
+	sparks.draw_pass_1 = sp_mesh
+	sparks.emitting = true
+	fx_root.add_child(sparks)
 
 	# Capa 4: Fragmentos radiales con giro
 	for i in range(4):
@@ -364,7 +451,7 @@ func _spawn_explosion_multicapa(world_pos: Vector3, escala: float = 1.0) -> void
 	tw.set_parallel(true)
 	tw.tween_property(flash, "light_energy", 0.0, 0.42)
 	tw.tween_property(shock, "scale", Vector3.ONE * 3.8, 0.48)
-	tw.tween_property(smat, "albedo_color:a", 0.0, 0.48)
+	tw.tween_method(func(a: float) -> void: smat.set_shader_parameter("alpha_mult", a), 1.0, 0.0, 0.48)
 	tw.set_parallel(false)
 	tw.tween_interval(0.55)
 	tw.tween_callback(fx_root.queue_free)

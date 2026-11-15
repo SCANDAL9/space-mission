@@ -95,16 +95,24 @@ func _run_tests(gs: Node) -> void:
 	await physics_frame
 
 	var nav_b := get_nodes_in_group("jugador")[0] as RigidBody3D
+	_check(nav_b.linear_velocity.x > 1.0, "MisionOscuro debe iniciar en pase orbital con velocidad lateral")
+	_check(get_nodes_in_group("roca_obstaculo").size() >= 2, "MisionOscuro debe generar colisionadores de rocas fuera de la baliza")
+	var masa_antes_rep: float = nav_b.mass
 	var deploy_res: Dictionary = mision_b.attempt_deploy_relay()
 	_check(bool(deploy_res["deployed"]) and bool(deploy_res["en_linea_vista"]), "Despliegue en órbita iluminada debe tener línea de vista")
+	_check(nav_b.mass < masa_antes_rep, "Desplegar repetidor debe desacoplarlo físicamente y reducir masa de la nave")
 
-	# Cruzar a cara oculta con repetidor en órbita
+	# Cruzar a cara oculta con repetidor en órbita y verificar frío extremo < -60°C
 	nav_b.global_position = Vector3(6.0, 6.0, 0.0)
-	await physics_frame
+	gs.telemetria["temperatura"] = -58.0
+	var eng_antes_frio: float = float(gs.telemetria["energia"])
+	for _k in range(18):
+		await physics_frame
 	await process_frame
 	_check(bool(gs.oscuro_progreso["en_sombra"]), "Nave en cara oculta debe estar en sombra")
 	_check(not bool(gs.oscuro_progreso["en_apagon"]), "Con repetidor en órbita NO debe haber apagón")
 	_check(is_equal_approx(float(gs.telemetria["senal_tierra"]), 85.0), "Repetidor debe sostener senal_tierra en 85%")
+	_check(bool(gs.oscuro_progreso.get("frio_extremo_activo", false)) and float(gs.telemetria["energia"]) < eng_antes_frio, "Sombra lunar < -60°C debe activar frío criogénico y consumir batería")
 	var hud_b: Node = mision_b.hud_instance
 	var lbl_rep_b := hud_b.get_node_or_null("%LblEstacionCoM") as Label
 	_check(lbl_rep_b != null and "EN ÓRBITA" in lbl_rep_b.text, "HUD debe indicar REP: EN ÓRBITA (OK)")

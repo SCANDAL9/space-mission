@@ -7,6 +7,8 @@ extends Node3D
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const ControlVueloScript := preload("res://scenes/nave/ControlVuelo.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const OrbitalDepotScript := preload("res://core/OrbitalDepotManager.gd")
+const VFXPoolScript := preload("res://core/VFXPool3D.gd")
 
 const SCENE_NAVE := "res://scenes/nave/NaveJugador.tscn"
 const SCENE_HUD := "res://scenes/ui/HUD.tscn"
@@ -17,7 +19,7 @@ const VELOCIDAD_MAX_CON_PATAS: float = 5.0
 const VELOCIDAD_MAX_SIN_PATAS: float = 2.5
 const INCLINACION_MAX_RAD: float = 0.45
 const TIEMPO_ESTABILIZACION: float = 0.5
-const POSICION_INICIO_NAVE := Vector3(-3.0, 8.8, 0.0)
+const POSICION_INICIO_NAVE := Vector3(-6.5, 9.5, 0.0)
 
 @onready var superficie_lunar: StaticBody3D = $SuperficieLunar
 @onready var fallback_camera: Camera3D = $FallbackCamera
@@ -109,7 +111,8 @@ func _construir_terreno_y_pad() -> void:
 		0.94,
 		"luna_regolith"
 	)
-	VisualFX.create_displaced_rocks(superficie_lunar, 20, -30.0, 30.0, 0.0, 6.2, Color(0.38, 0.40, 0.44), 11071969)
+	VisualFX.create_displaced_rocks(superficie_lunar, 20, -30.0, 30.0, 0.0, 6.2, Color(0.38, 0.40, 0.44), 11071969, true)
+	OrbitalDepotScript.spawnear_depositos_en_mision(self, "luna")
 
 	# Esculpido sutil de cráteres con depresión central oscura (sin aros planos)
 	var rim_mat := VisualFX.make_textured_pbr(Color(0.36, 0.38, 0.42), 0.04, 0.94, Color.BLACK, 0.0, "crater_rim", 0.08, 0.65, 0.16)
@@ -166,7 +169,7 @@ func _instanciar_jugador() -> void:
 	if jugador is RigidBody3D:
 		var rb := jugador as RigidBody3D
 		rb.gravity_scale = GRAVEDAD_LUNAR / 9.8
-		rb.linear_velocity = Vector3(0.35, -0.6, 0.0)
+		rb.linear_velocity = Vector3(1.65, -0.35, 0.0)
 		rb.angular_velocity = Vector3.ZERO
 		rb.axis_lock_linear_z = true
 		rb.axis_lock_angular_x = true
@@ -221,6 +224,12 @@ func _physics_process(delta: float) -> void:
 
 	_actualizar_color_pad(rapidez, limite)
 	_actualizar_telemetria(altitud, delta)
+
+	if altitud < 6.5 and float(GameState.telemetria.get("combustible", 0.0)) > 0.0:
+		var ctrl := jugador.get_node_or_null("ControlVuelo")
+		var th := float(ctrl.get("throttle_actual")) if ctrl != null and "throttle_actual" in ctrl else 0.0
+		if th > 0.15:
+			VFXPoolScript.emit_regolith_dust(self, Vector3(jugador.global_position.x, 1.08, 0.0), th, altitud)
 
 	if jugador is RigidBody3D:
 		var rb := jugador as RigidBody3D
@@ -357,10 +366,16 @@ func _completar_alunizaje(vel_impacto: float) -> void:
 
 	var en_plataforma := absf(jugador.global_position.x) <= RADIO_ZONA_SEGURA
 	var patas_ok := bool(GameState.luna_progreso.get("patas_intactas", false))
+	var tiene_ciencia_sismica := false
+	for item in GameState.piezas_instaladas:
+		if item is Dictionary and str(item.get("id_pieza", "")) in ["espectrometro", "taladro_muestras"]:
+			tiene_ciencia_sismica = true
+			break
 	var ciencia_base := 100
 	var bonus_pad := 40 if en_plataforma else 0
 	var bonus_patas := 20 if patas_ok else 0
-	var total_ciencia := ciencia_base + bonus_pad + bonus_patas
+	var bonus_sismico := 30 if tiene_ciencia_sismica else 0
+	var total_ciencia := ciencia_base + bonus_pad + bonus_patas + bonus_sismico
 	GameState.telemetria["ciencia_obtenida"] = int(GameState.telemetria.get("ciencia_obtenida", 0)) + total_ciencia
 
 	var zona_txt := GameState.tr_es_en("en la Plataforma de Alunizaje", "on the Lunar Landing Pad") if en_plataforma else GameState.tr_es_en("fuera de la plataforma (terreno rocoso)", "off-pad (rocky terrain)")
@@ -384,9 +399,11 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	var tocando := alt <= 0.25 and absf(err_x) < 1.8
 	if tocando and nave.linear_velocity.length() < 1.2:
 		return {"main": 0.0, "rev": 0.0, "left": 0.0, "right": 0.0, "rot_l": 0.0, "rot_r": 0.0, "brake": true, "fine": true}
-	var vx := clampf(err_x * 0.72, -2.4, 2.4)
+	var vx := clampf(err_x * 0.72, -2.6, 2.6)
 	var vy := -clampf(0.45 + alt * 0.18, 0.55, 2.4)
-	if alt <= 3.0:
+	if alt > 5.0 and absf(err_x) > 3.2:
+		vy = clampf((8.0 - alt) * 0.4, -0.8, 0.8)
+	elif alt <= 3.0:
 		vy = -clampf(0.35 + alt * 0.35, 0.4, 1.45)
 	return ControlVueloScript.calcular_autopiloto_velocidad(nave, Vector2(vx, vy), 0.0, alt <= 2.6, false, GRAVEDAD_LUNAR * 0.45)
 

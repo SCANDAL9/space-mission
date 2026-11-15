@@ -75,6 +75,8 @@ func _run_tests(gs: Node) -> void:
 	_check(is_equal_approx(nav.gravity_scale, 1.62 / 9.8), "MisionLuna debe usar gravedad lunar (1.62 / 9.8)")
 	_check(mision.hud_instance != null, "MisionLuna debe instanciar HUD")
 	_check(bool(gs.luna_progreso["patas_intactas"]), "Patas deben iniciar intactas")
+	_check(nav.linear_velocity.x > 1.0, "MisionLuna debe iniciar con velocidad orbital lateral")
+	_check(get_nodes_in_group("roca_obstaculo").size() >= 2, "MisionLuna debe generar colisionadores de rocas fuera del pad")
 
 	# 4. Impacto duro (> 5.0 m/s) rompe las patas de aterrizaje y reduce integridad
 	var hard_res: Dictionary = mision.attempt_landing_check(6.2)

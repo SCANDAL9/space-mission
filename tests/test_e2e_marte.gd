@@ -108,11 +108,21 @@ func _run_tests(gs: Node) -> void:
 	await physics_frame
 
 	var nav_ok := get_nodes_in_group("jugador")[0] as RigidBody3D
+	_check(nav_ok.linear_velocity.x > 1.0, "MisionMarte debe iniciar con velocidad de entrada orbital")
+	_check(get_nodes_in_group("roca_obstaculo").size() >= 2, "MisionMarte debe generar colisionadores de rocas fuera del pad")
 	var ctrl_ok := nav_ok.get_node_or_null("ControlVuelo")
 	_check(ctrl_ok != null and float(ctrl_ok.obtener_latencia_seg()) <= 0.55, "Con Computadora de Vuelo la latencia debe reducirse a <= 0.55s")
 
+	# Verificar secuencia drogue -> main: a gran altitud abre drogue primero
+	nav_ok.global_position = Vector3(-1.0, 16.0, 0.0)
+	mision_ok.attempt_deploy_parachute(false)
+	for _k in range(25):
+		await physics_frame
+	_check(str(gs.marte_progreso.get("paracaidas_etapa", "")) == "drogue", "A gran altitud debe abrir primero Paracaídas Drogue")
+
 	var dep_res: Dictionary = mision_ok.attempt_deploy_parachute(true)
 	_check(bool(dep_res["deployed"]) and bool(gs.marte_progreso["paracaidas_desplegado"]), "El paracaídas debe desplegarse activando frenado aerodinámico")
+	_check(str(gs.marte_progreso.get("paracaidas_etapa", "")) == "main", "La canopia principal debe quedar desplegada tras secuencias drogue -> main")
 	_check(mision_ok.paracaidas_visual != null and mision_ok.paracaidas_visual.visible, "La canopia 3D del paracaídas debe hacerse visible")
 
 	# Dejar descender brevemente bajo paracaídas y validar frenado aerodinámico estable
