@@ -144,6 +144,38 @@ func _init() -> void:
 	_check(pc_visual != null and pc_visual.get_child_count() > 0, "PartMeshFactory debe crear mallas 3D para computadora_vuelo")
 	if pc_visual != null:
 		pc_visual.free()
+
+	# Verificar i18n y modo piloto en GameState
+	_check(gs.idioma == "es", "Idioma inicial por defecto debe ser es")
+	_check(gs.modo_piloto == "manual" and not gs.es_modo_automatico(), "Modo piloto inicial debe ser manual")
+	var lang_sig := [0, ""]
+	var pilot_sig := [0, ""]
+	gs.idioma_cambiado.connect(func(v: String) -> void:
+		lang_sig[0] += 1
+		lang_sig[1] = v
+	)
+	gs.modo_piloto_cambiado.connect(func(v: String) -> void:
+		pilot_sig[0] += 1
+		pilot_sig[1] = v
+	)
+	_check(gs.alternar_idioma() == "en" and gs.idioma == "en", "alternar_idioma debe cambiar a en")
+	_check(lang_sig[0] == 1 and lang_sig[1] == "en", "Debe emitirse señal idioma_cambiado")
+	_check(gs.obtener_texto_mision("luna", "nombre") == "Classic Moon Landing", "Texto misión Luna debe traducirse a inglés")
+	_check(gs.obtener_texto_pieza("patas_aterrizaje", "nombre") == "Landing Legs", "Texto pieza patas debe traducirse a inglés")
+	_check(gs.obtener_nombre_categoria("Todas") == "All", "Categoría Todas debe traducirse a All")
+	_check(gs.obtener_texto_slot("core", false) == "Core", "Slot core debe traducirse a Core")
+	gs.configurar_mision("marte")
+	gs.cargar_preset_marte()
+	gs.establecer_piezas([{"id_pieza": "propulsor_rcs", "grid_pos": Vector2i(0, 1)}])
+	var stats_en: Dictionary = gs.calcular_estadisticas_nave()
+	var err_en: String = " | ".join(stats_en.get("errores", []))
+	_check("Command Core" in err_en, "Errores de validación deben salir en inglés cuando idioma=en")
+	_check(gs.alternar_modo_piloto() == "auto" and gs.es_modo_automatico(), "alternar_modo_piloto debe activar modo automático")
+	_check(pilot_sig[0] == 1 and pilot_sig[1] == "auto", "Debe emitirse señal modo_piloto_cambiado")
+	gs.preparar_vuelo()
+	_check(gs.idioma == "en" and gs.modo_piloto == "auto", "preparar_vuelo debe conservar preferencias de idioma y piloto")
+	gs.establecer_idioma("es")
+	gs.establecer_modo_piloto("manual")
 	gs.free()
 
 	if _failures > 0:
