@@ -159,6 +159,25 @@ func _initialize() -> void:
 			_assert(gs.piezas_instaladas.size() == 1, "Undo did not revert installed part")
 			ui_node.call("_rehacer")
 			_assert(gs.piezas_instaladas.size() == 2, "Redo did not reapply installed part")
+			# T2 checks: unbounded slot outside 3x3, rotation, stage, inspector, sandbox
+			gs.establecer_modo_sandbox(true)
+			for oy in range(1, 5):
+				ui_node.call("_seleccionar_slot", Vector2i(0, oy))
+				ui_node.call("_instalar_en_slot", Vector2i(0, oy), "tanque_std")
+			ui_node.call("_seleccionar_slot", Vector2i(0, 5))
+			ui_node.call("_instalar_en_slot", Vector2i(0, 5), "panel_solar_fijo")
+			_assert(gs.piezas_instaladas.size() == 7, "Hangar should support parts outside 3x3 grid")
+			ui_node.call("_rotar_pendiente_o_activa")
+			ui_node.call("_cambiar_etapa", 1)
+			var panel_found: Dictionary = {}
+			for pz in gs.piezas_instaladas:
+				if pz.get("grid_pos", Vector2i.ZERO) == Vector2i(0, 5):
+					panel_found = pz
+			_assert(int(panel_found.get("rot_deg", 0)) == 90, "Hangar rotation did not set rot_deg=90")
+			_assert(int(panel_found.get("stage", 1)) == 2, "Hangar stage change did not set stage=2")
+			ui_node.call("_on_btn_sandbox_pressed")
+			_assert(not gs.modo_sandbox, "Sandbox toggle should switch off sandbox")
+			gs.establecer_modo_sandbox(false)
 		hgr.queue_free()
 		await process_frame
 

@@ -58,33 +58,39 @@ theme_override_font_sizes/font_size = 11
 text = "Límites"
 autowrap_mode = 2
 
+[node name="BtnSandbox" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(88, 32)
+layout_mode = 2
+text = "Sandbox"
+
 [node name="BtnIdioma" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 32)
+custom_minimum_size = Vector2(78, 32)
 layout_mode = 2
 text = "ES → EN"
 
 [node name="BtnModoPiloto" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 32)
+custom_minimum_size = Vector2(118, 32)
 layout_mode = 2
 text = "Piloto: Manual [F]"
 
 [node name="BtnCamara" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(142, 32)
+custom_minimum_size = Vector2(122, 32)
 layout_mode = 2
 text = "[C] Vista Ingeniería"
 
 [node name="BtnAjustes" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(84, 32)
+custom_minimum_size = Vector2(72, 32)
 layout_mode = 2
 text = "Ajustes"
 
 [node name="BtnVolver" type="Button" parent="RootVBox/TopMargin/TopPanel/TopHBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(100, 32)
+custom_minimum_size = Vector2(88, 32)
 layout_mode = 2
 text = "← Selector"
 
@@ -125,6 +131,41 @@ theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
 theme_override_font_sizes/font_size = 13
 text = "1. CUADRÍCULA (3x3)"
 
+[node name="GridNavRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="BtnGridLeft" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/GridNavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 24)
+layout_mode = 2
+text = "←"
+
+[node name="BtnGridUp" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/GridNavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 24)
+layout_mode = 2
+text = "↑"
+
+[node name="BtnGridCenter" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/GridNavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 24)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "(0,0)"
+
+[node name="BtnGridDown" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/GridNavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 24)
+layout_mode = 2
+text = "↓"
+
+[node name="BtnGridRight" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/GridNavRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(32, 24)
+layout_mode = 2
+text = "→"
+
 [node name="GridSlots" type="GridContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -138,6 +179,28 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 11
 text = "Ranura activa"
 autowrap_mode = 2
+
+[node name="StageRotRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnRotate" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/StageRotRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "↻ [R] 0°"
+
+[node name="BtnStageDown" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/StageRotRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+text = "E-"
+
+[node name="BtnStageUp" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/StageRotRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+text = "E+"
 
 [node name="EditToolsRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
@@ -175,7 +238,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
-columns = 3
+columns = 4
 
 [node name="ListaPiezas" type="ItemList" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
 unique_name_in_owner = true
@@ -204,15 +267,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Instalar"
 
+[node name="BtnUnlock" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/AccionesHBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "I+D"
+
 [node name="BtnQuitar" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/AccionesHBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Quitar"
 
-[node name="BtnPresetISS" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+[node name="PresetRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnPresetISS" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/PresetRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Preset Recomendado"
+
+[node name="BtnPresetAlt" type="Button" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox/PresetRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Arquetipo 2"
 
 [node name="BlueprintRow" type="HBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/LeftPanel/LeftScroll/LeftVBox"]
 layout_mode = 2
@@ -359,6 +438,53 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Estado Misión"
 autowrap_mode = 2
+
+[node name="LblFlex" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Flex: OK"
+autowrap_mode = 2
+
+[node name="StagesPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="StagesInner" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/StagesPanel"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="LblStagesTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/StagesPanel/StagesInner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.74, 0.97, 1)
+theme_override_font_sizes/font_size = 11
+text = "ETAPAS DE PROPULSIÓN"
+
+[node name="StagesVBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/StagesPanel/StagesInner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="InspectorPanel" type="PanelContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="InspectorInner" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/InspectorPanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="LblInspectorTitulo" type="Label" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/InspectorPanel/InspectorInner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.75, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "INSPECTOR DE PIEZA"
+
+[node name="InspectorVBox" type="VBoxContainer" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox/InspectorPanel/InspectorInner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="HSep2" type="HSeparator" parent="RootVBox/BodyMargin/BodyHBox/RightPanel/RightVBoxMain/RightScroll/RightVBox"]
 layout_mode = 2

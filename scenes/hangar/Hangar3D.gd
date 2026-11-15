@@ -10,6 +10,7 @@ signal slot_hover_cambiado(grid_pos: Vector2i, activo: bool)
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 const VisualFX := preload("res://assets/VisualFXLibrary.gd")
+const RocketSolverScript := preload("res://core/RocketSolver.gd")
 
 const GRID_SPACING: float = 0.9
 const CAM_INGENIERIA_POS: Vector3 = Vector3(0.0, -0.05, 6.75)
@@ -34,22 +35,27 @@ const SLOTS_DEFINICION: Array[Dictionary] = [
 @onready var com_label: Label3D = $CoMMarker/CoMLabel
 
 var slot_seleccionado: Vector2i = Vector2i(0, 0)
-var slot_hover: Vector2i = Vector2i(99, 99)
+var slot_hover: Vector2i = Vector2i(999, 999)
 var has_slot_hover: bool = false
 var camara_orbital: bool = false
 
 var _orbit_yaw: float = 0.52
 var _orbit_pitch: float = 0.24
 var _orbit_distance: float = 5.4
+var _eng_zoom_bias: float = 0.0
+var _pan_offset: Vector3 = Vector3.ZERO
 var _arrastrando_camara: bool = false
+var _panneando_camara: bool = false
 
 var _framing_target: Vector3 = CAM_TARGET
 var _framing_cam_pos: Vector3 = CAM_INGENIERIA_POS
 
 var _slot_visuals: Dictionary = {} # Vector2i -> { "mesh": MeshInstance3D, "label": Label3D, "mat": StandardMaterial3D, "key": String }
+var _visible_slots: Array[Vector2i] = []
 var _com_material: StandardMaterial3D
 var _ghost_root: Node3D
 var _ghost_part_id: String = ""
+var _ghost_rot_deg: int = 0
 
 
 func _ready() -> void:
@@ -111,6 +117,7 @@ func _crear_ghost_root() -> void:
 
 
 func _process(delta: float) -> void:
+	var target_pt := _framing_target + _pan_offset
 	if camara_orbital:
 		if Input.is_action_pressed("rotate_left") or Input.is_key_pressed(KEY_LEFT):
 			_orbit_yaw -= 1.7 * delta
@@ -127,12 +134,28 @@ func _process(delta: float) -> void:
 			sin(_orbit_pitch),
 			cos(_orbit_yaw) * cos_pitch
 		) * _orbit_distance
-		var destino := _framing_target + offset
+		var destino := target_pt + offset
 		camera.position = camera.position.lerp(destino, clampf(delta * 10.0, 0.0, 1.0))
 	else:
-		camera.position = camera.position.lerp(_framing_cam_pos, clampf(delta * 8.0, 0.0, 1.0))
+		var pan_spd := 4.5 * delta
+		if Input.is_key_pressed(KEY_LEFT):
+			_pan_offset.x -= pan_spd
+		if Input.is_key_pressed(KEY_RIGHT):
+			_pan_offset.x += pan_spd
+		if Input.is_key_pressed(KEY_UP):
+			_pan_offset.y += pan_spd
+		if Input.is_key_pressed(KEY_DOWN):
+			_pan_offset.y -= pan_spd
+		_pan_offset.x = clampf(_pan_offset.x, -10.0, 10.0)
+		_pan_offset.y = clampf(_pan_offset.y, -13.0, 13.0)
+		var cam_goal := Vector3(
+			_framing_cam_pos.x + _pan_offset.x,
+			_framing_cam_pos.y + _pan_offset.y,
+			clampf(_framing_cam_pos.z + _eng_zoom_bias, 3.6, 26.0)
+		)
+		camera.position = camera.position.lerp(cam_goal, clampf(delta * 8.0, 0.0, 1.0))
 
-	camera.look_at(_framing_target, Vector3.UP)
+	camera.look_at(target_pt, Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -143,6 +166,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		if _panneando_camara:
+			_pan_offset.x = clampf(_pan_offset.x - mm.relative.x * 0.014, -10.0, 10.0)
+			_pan_offset.y = clampf(_pan_offset.y + mm.relative.y * 0.014, -13.0, 13.0)
+			return
 		if camara_orbital and _arrastrando_camara:
 			_orbit_yaw -= mm.relative.x * 0.0085
 			_orbit_pitch = clampf(_orbit_pitch + mm.relative.y * 0.0085, -1.05, 1.05)
@@ -150,15 +177,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		_actualizar_hover_desde_mouse(mm.position)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_MIDDLE or (mb.button_index == MOUSE_BUTTON_LEFT and mb.shift_pressed):
+			_panneando_camara = mb.pressed
+			return
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			if camara_orbital:
+				_orbit_distance = clampf(_orbit_distance - 0.55, 2.8, 22.0)
+			else:
+				_eng_zoom_bias = clampf(_eng_zoom_bias - 0.65, -4.5, 14.0)
+			return
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			if camara_orbital:
+				_orbit_distance = clampf(_orbit_distance + 0.55, 2.8, 22.0)
+			else:
+				_eng_zoom_bias = clampf(_eng_zoom_bias + 0.65, -4.5, 14.0)
+			return
+
 		if camara_orbital:
-			if mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
 				_arrastrando_camara = mb.pressed
-				return
-			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-				_orbit_distance = clampf(_orbit_distance - 0.35, 2.8, 10.0)
-				return
-			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-				_orbit_distance = clampf(_orbit_distance + 0.35, 2.8, 10.0)
 				return
 			elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _arrastrando_camara:
 				_arrastrando_camara = false
@@ -188,12 +225,24 @@ func raycast_slot(screen_pos: Vector2) -> Dictionary:
 	var world_pt := origin + dir * t
 	var gx := int(round(world_pt.x / GRID_SPACING))
 	var gy := int(round(world_pt.y / GRID_SPACING))
-	if abs(gx) <= 1 and abs(gy) <= 1:
+	var gp := Vector2i(gx, gy)
+	if RocketSolverScript.is_within_bay(gp):
 		var dx := absf(world_pt.x - float(gx) * GRID_SPACING)
 		var dy := absf(world_pt.y - float(gy) * GRID_SPACING)
 		if dx <= GRID_SPACING * 0.48 and dy <= GRID_SPACING * 0.48:
-			return {"hit": true, "pos": Vector2i(gx, gy)}
+			if abs(gx) <= 1 and abs(gy) <= 1:
+				return {"hit": true, "pos": gp}
+			if _slot_visuals.has(gp) or _es_adyacente_o_ocupado(gp):
+				return {"hit": true, "pos": gp}
 	return {"hit": false}
+
+
+func _es_adyacente_o_ocupado(gp: Vector2i) -> bool:
+	for item in GameState.piezas_instaladas:
+		var p: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		if p == gp or abs(p.x - gp.x) + abs(p.y - gp.y) == 1:
+			return true
+	return false
 
 
 func _actualizar_hover_desde_mouse(screen_pos: Vector2) -> void:
@@ -213,8 +262,9 @@ func _actualizar_hover_desde_mouse(screen_pos: Vector2) -> void:
 		slot_hover_cambiado.emit(slot_hover, has_slot_hover)
 
 
-func mostrar_ghost(id_pieza: String) -> void:
+func mostrar_ghost(id_pieza: String, rot_deg: int = 0) -> void:
 	_ghost_part_id = id_pieza
+	_ghost_rot_deg = rot_deg
 	if _ghost_root == null:
 		return
 	for child in _ghost_root.get_children():
@@ -224,7 +274,7 @@ func mostrar_ghost(id_pieza: String) -> void:
 		_ghost_root.visible = false
 		return
 
-	var visual := PartMeshFactoryScript.create_part_visual(id_pieza)
+	var visual := PartMeshFactoryScript.create_part_visual_oriented(id_pieza, rot_deg)
 	var ghost_mat := StandardMaterial3D.new()
 	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -300,7 +350,8 @@ func actualizar_vista_nave() -> void:
 		if id_pieza == "":
 			continue
 		var grid_pos: Vector2i = item.get("grid_pos", Vector2i.ZERO)
-		var visual: Node3D = PartMeshFactoryScript.create_part_visual(id_pieza)
+		var rot_deg: int = int(item.get("rot_deg", 0))
+		var visual: Node3D = PartMeshFactoryScript.create_part_visual_oriented(id_pieza, rot_deg)
 		visual.position = Vector3(grid_pos.x * GRID_SPACING, grid_pos.y * GRID_SPACING, 0.0)
 		ship_preview.add_child(visual)
 		min_xy.x = minf(min_xy.x, float(grid_pos.x))
@@ -313,17 +364,25 @@ func actualizar_vista_nave() -> void:
 	ship_preview.add_child(conectores)
 
 	if count > 0:
-		var span: float = maxf(max_xy.x - min_xy.x, max_xy.y - min_xy.y)
-		var center := (min_xy + max_xy) * 0.5 * GRID_SPACING * 0.45
-		_framing_target = Vector3(center.x, center.y - 0.05, 0.0)
-		_framing_cam_pos = Vector3(center.x, center.y + 0.06, 5.2 + span * 0.72)
-		_orbit_distance = clampf(4.6 + span * 0.75, 4.4, 8.2)
+		var span_x := max_xy.x - min_xy.x
+		var span_y := max_xy.y - min_xy.y
+		var span: float = maxf(span_x, span_y)
+		var center := (min_xy + max_xy) * 0.5 * GRID_SPACING
+		_framing_target = Vector3(center.x * 0.65, center.y * 0.72 - 0.05, 0.0)
+		_framing_cam_pos = Vector3(_framing_target.x, _framing_target.y + 0.08, clampf(5.1 + span_y * 0.86 + span_x * 0.55, 5.2, 22.0))
+		_orbit_distance = clampf(4.6 + span * 0.85, 4.4, 20.0)
 	else:
 		_framing_target = CAM_TARGET
 		_framing_cam_pos = CAM_INGENIERIA_POS
 
+	_construir_marcadores_ranuras()
 	_actualizar_marcador_com()
 	_actualizar_estilos_ranuras()
+
+
+func resetear_vista_camara() -> void:
+	_pan_offset = Vector3.ZERO
+	_eng_zoom_bias = 0.0
 
 
 func animar_snap_ranura(grid_pos: Vector2i) -> void:
@@ -380,9 +439,26 @@ func _construir_marcadores_ranuras() -> void:
 		slots_root.remove_child(child)
 		child.queue_free()
 	_slot_visuals.clear()
+	_visible_slots.clear()
 
+	var slot_set: Dictionary = {}
+	var key_map: Dictionary = {}
 	for slot in SLOTS_DEFINICION:
-		var pos: Vector2i = slot["pos"]
+		var p: Vector2i = slot["pos"]
+		slot_set[p] = true
+		key_map[p] = str(slot.get("key", "core"))
+
+	var conn := RocketSolverScript.compute_connectivity(GameState.piezas_instaladas, GameState.catalogo_piezas)
+	for item in GameState.piezas_instaladas:
+		var gp: Vector2i = item.get("grid_pos", Vector2i.ZERO)
+		slot_set[gp] = true
+	for adj in conn.get("free_adjacent_slots", []):
+		slot_set[adj] = true
+	if RocketSolverScript.is_within_bay(slot_seleccionado):
+		slot_set[slot_seleccionado] = true
+
+	for pos in slot_set.keys():
+		_visible_slots.append(pos)
 		var contenedor := Node3D.new()
 		contenedor.name = "Slot_%d_%d" % [pos.x, pos.y]
 		contenedor.position = Vector3(pos.x * GRID_SPACING, pos.y * GRID_SPACING, 0.0)
@@ -400,11 +476,10 @@ func _construir_marcadores_ranuras() -> void:
 		mesh_inst.material_override = mat
 		contenedor.add_child(mesh_inst)
 
-		# Corner bay guide bars so empty slots feel like structured gantry cells
 		var frame_mat := StandardMaterial3D.new()
 		frame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		frame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		frame_mat.albedo_color = Color(0.28, 0.58, 0.86, 0.32)
+		frame_mat.albedo_color = Color(0.28, 0.58, 0.86, 0.30)
 		for edge_y in [-0.41, 0.41]:
 			var bar_h := MeshInstance3D.new()
 			var bh := BoxMesh.new()
@@ -423,13 +498,13 @@ func _construir_marcadores_ranuras() -> void:
 			contenedor.add_child(bar_v)
 
 		var etiqueta := Label3D.new()
-		var slot_key := str(slot.get("key", "core"))
-		etiqueta.text = GameState.obtener_texto_slot(slot_key, true)
-		etiqueta.font_size = 22
+		var slot_key := str(key_map.get(pos, ""))
+		etiqueta.text = GameState.obtener_texto_slot(slot_key, true) if slot_key != "" else ("%d,%d" % [pos.x, pos.y])
+		etiqueta.font_size = 20
 		etiqueta.pixel_size = 0.004
 		etiqueta.outline_size = 4
 		etiqueta.position = Vector3(0.0, 0.0, 0.46)
-		etiqueta.modulate = Color(0.7, 0.82, 0.95, 0.7)
+		etiqueta.modulate = Color(0.7, 0.82, 0.95, 0.68)
 		etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		contenedor.add_child(etiqueta)
 

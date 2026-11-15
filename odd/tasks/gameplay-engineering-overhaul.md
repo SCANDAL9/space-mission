@@ -14,8 +14,8 @@ Seguimiento ODD para implementar íntegramente `MEJORAS_GAMEPLAY_INGENIERIA.md` 
 
 ## Tasks
 
-- [x] **T1** (`S1`) | Route: `inline` | Commit: `T1-core` — `RocketSolver.gd`, catálogo extendido (~53 piezas), esquema `stage`/`rot_deg`/`params`, fix `obtener_deltav_estimado()`, `user://campaign.json` + Sandbox, presets completos, `PartMeshFactory.gd` extendido, fix `PauseMenu.gd:115` y `test_staging_and_deltav.gd`.
-- [ ] **T2** (`S2`) | Route: `inline` | Commit: `pending` — Hangar libre sin límite `3×3` (`Hangar3D.gd`, `HangarUI.tscn/.gd`): pan/zoom, adyacencia BFS, rotación, staging, inspector paramétrico y telemetría completa de etapa/TWR/Delta-V.
+- [x] **T1** (`S1`) | Route: `inline` | Commit: `48b60f8` — `RocketSolver.gd`, catálogo extendido (~53 piezas), esquema `stage`/`rot_deg`/`params`, fix `obtener_deltav_estimado()`, `user://campaign.json` + Sandbox, presets completos, `PartMeshFactory.gd` extendido, fix `PauseMenu.gd:115` y `test_staging_and_deltav.gd`.
+- [x] **T2** (`S2`) | Route: `inline` | Commit: `T2-hangar` — Hangar libre sin límite `3×3` (`Hangar3D.gd`, `CatalogoPiezas.gd`, `HangarUI.tscn/.gd`): pan/zoom, ventana deslizante 3×3 + selección 3D libre, rotación `R`, staging, inspector paramétrico, R&D/Sandbox, TWR multi-planeta y `test_ui_ux_overhaul.gd`.
 - [ ] **T3** (`S3`) | Route: `inline` | Commit: `pending` — Físicas espaciales limpias (`OrbitalPhysics2D5.gd`, `NaveJugador.tscn/.gd`, `ControlVuelo.gd`): sin damping/freno mágico, throttle continuo, masa/`CoM` dinámicos, torque $\vec{r}\times\vec{F}$ y SAS rebalanceado.
 - [ ] **T4** (`S4`) | Route: `inline` | Commit: `pending` — `ComponentHealthManager.gd`, `MissionLogBus.gd`, desprendimiento físico `RigidBody3D`, explosiones multicapa, panel Bitácora/Status en `HUD` y `ReporteFinal` + `test_component_wear_and_breakup.gd` y `test_mission_log_status.gd`.
 - [ ] **T5** (`S5`) | Route: `inline` | Commit: `pending` — `VFXPool3D.gd`, `screen_fx.gdshader` extendido y `AudioFX.gd` + `PauseMenu.gd` (`volumen_musica`, filtro vacío/atmósfera, SFX físicos y música adaptativa) + `test_audio_and_vfx_hooks.gd`.
