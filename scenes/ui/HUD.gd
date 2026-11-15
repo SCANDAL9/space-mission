@@ -77,7 +77,7 @@ func _configurar_estilo() -> void:
 		_lbl_fase_iss, _lbl_estacion_com, _lbl_temp_senal, _lbl_ciencia_casco,
 		_lbl_tiempo, _lbl_modo_fino
 	]:
-		OrbitalTheme.apply_mono(lbl, 12)
+		OrbitalTheme.apply_mono(lbl, 11)
 
 	OrbitalTheme.apply_button_variant(_btn_sas, "ghost")
 	OrbitalTheme.apply_button_variant(_btn_modo_piloto, "default")
