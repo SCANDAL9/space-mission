@@ -58,26 +58,28 @@ func evaluar_impacto(velocidad_impacto: float, contexto: String = "") -> Diction
 			dano = clampf(15.0 + exceso * 28.0, 15.0, 100.0)
 		integridad_casco = maxf(0.0, integridad_casco - dano)
 
-		var detalle := contexto if contexto != "" else "Impacto estructural"
+		var detalle := contexto if contexto != "" else GameState.tr_es_en("Impacto estructural", "Structural impact")
 		var com: Vector2 = GameState.telemetria.get("centro_masa_offset", Vector2.ZERO)
-		var pista_com := " (Posible influencia de asimetría CoM %.2f m)" % com.length() if com.length() >= 0.2 else ""
+		var pista_com := (GameState.tr_es_en(" (Posible influencia de asimetría CoM %.2f m)", " (Possible CoM asymmetry %.2f m effect)") % com.length()) if com.length() >= 0.2 else ""
 
 		GameState.registrar_decision(
-			"%s a %.2f m/s (límite %.2f m/s): -%.0f%% integridad (restante %.0f%%)%s."
-			% [detalle, velocidad_impacto, limite, dano, integridad_casco, pista_com]
+			GameState.tr_es_en(
+				"%s a %.2f m/s (límite %.2f m/s): -%.0f%% integridad (restante %.0f%%)%s.",
+				"%s at %.2f m/s (limit %.2f m/s): -%.0f%% integrity (remaining %.0f%%)%s."
+			) % [detalle, velocidad_impacto, limite, dano, integridad_casco, pista_com]
 		)
 
 		if integridad_casco <= 0.0 and not _mision_fallida_emitida:
 			_mision_fallida_emitida = true
-			GameState.emitir_alerta("¡FALLO CRÍTICO! Integridad del casco destruida (0%).", "danger")
+			GameState.emitir_alerta(GameState.tr_ui("dmg_crit_al"), "danger")
 			GameState.finalizar_mision(false, {
-				"motivo": "Colisión a %.2f m/s superó el límite de seguridad (%.2f m/s)." % [velocidad_impacto, limite],
+				"motivo": GameState.tr_ui("dmg_crit_mot", [velocidad_impacto, limite]),
 				"velocidad_impacto": velocidad_impacto,
 				"integridad_final": 0.0
 			})
 		else:
 			GameState.emitir_alerta(
-				"Daño estructural (-%.0f%%). Casco al %.0f%%." % [dano, integridad_casco],
+				GameState.tr_ui("dmg_warn", [dano, integridad_casco]),
 				"warning"
 			)
 

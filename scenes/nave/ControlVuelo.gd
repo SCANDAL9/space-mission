@@ -1,7 +1,8 @@
+class_name ControlVuelo
 extends Node
 
 ## Propulsion, RCS fine maneuvers, resource consumption, asymmetric CoM torque,
-## and trajectory predictor for NaveJugador.
+## autopilot strategy interface (+ generic fallback for future missions), and trajectory predictor.
 
 const PartMeshFactoryScript := preload("res://assets/PartMeshFactory.gd")
 
@@ -124,12 +125,69 @@ func _preparar_linea_trayectoria() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if (event as InputEventKey).keycode == KEY_F:
+			var nuevo := GameState.alternar_modo_piloto()
+			GameState.emitir_alerta(
+				GameState.tr_ui("pilot_switched_auto" if nuevo == "auto" else "pilot_switched_manual"),
+				"info"
+			)
+			return
+
 	if event.is_action_pressed("toggle_fine_rcs"):
 		modo_fino_activo = not modo_fino_activo
 		GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
-		var estado_str := "ACTIVADO" if modo_fino_activo else "DESACTIVADO"
-		GameState.emitir_alerta("Modo RCS Fino %s." % estado_str, "info")
+		var estado_str := GameState.tr_es_en("ACTIVADO", "ENABLED") if modo_fino_activo else GameState.tr_es_en("DESACTIVADO", "DISABLED")
+		GameState.emitir_alerta(
+			GameState.tr_es_en("Modo RCS Fino %s.", "Fine RCS Mode %s.") % estado_str,
+			"info"
+		)
 		GameState.stats_actualizados.emit()
+
+
+static func calcular_autopiloto_velocidad(nave: RigidBody3D, vel_deseada: Vector2, rot_objetivo_z: float = 0.0, fine: bool = false, usar_freno: bool = false, comp_gravedad: float = 0.0) -> Dictionary:
+	var err_rot := wrapf(rot_objetivo_z - nave.rotation.z, -PI, PI)
+	var rot_cmd := clampf(err_rot * 3.1 - nave.angular_velocity.z * 1.45, -1.0, 1.0)
+	var rot_l := clampf(rot_cmd, 0.0, 1.0) if rot_cmd > 0.03 else 0.0
+	var rot_r := clampf(-rot_cmd, 0.0, 1.0) if rot_cmd < -0.03 else 0.0
+
+	var vel_actual := Vector2(nave.linear_velocity.x, nave.linear_velocity.y)
+	var dv := vel_deseada - vel_actual
+	if comp_gravedad > 0.0:
+		dv.y += comp_gravedad
+
+	var local_up_3d := nave.global_transform.basis.y
+	var local_up := Vector2(local_up_3d.x, local_up_3d.y).normalized()
+	var local_right_3d := nave.global_transform.basis.x
+	var local_right := Vector2(local_right_3d.x, local_right_3d.y).normalized()
+
+	var gain_main: float = 0.72 if fine else 0.95
+	var gain_rcs: float = 0.95 if fine else 1.25
+	var proj_up := dv.dot(local_up)
+	var proj_right := dv.dot(local_right)
+
+	var in_main: float = clampf(proj_up * gain_main, 0.0, 1.0) if proj_up > 0.08 else 0.0
+	var in_rev: float = clampf(-proj_up * gain_rcs, 0.0, 1.0) if proj_up < -0.10 else 0.0
+	var in_right: float = clampf(proj_right * gain_rcs, 0.0, 1.0) if proj_right > 0.08 else 0.0
+	var in_left: float = clampf(-proj_right * gain_rcs, 0.0, 1.0) if proj_right < -0.08 else 0.0
+
+	return {
+		"main": in_main,
+		"rev": in_rev,
+		"left": in_left,
+		"right": in_right,
+		"rot_l": rot_l,
+		"rot_r": rot_r,
+		"brake": usar_freno,
+		"fine": fine
+	}
+
+
+func _calcular_comando_autopiloto_generico(_delta: float) -> Dictionary:
+	var gravedad: float = float(GameState.obtener_config_mision_actual().get("gravedad", 0.0))
+	var comp_g: float = gravedad * 0.45 if gravedad > 0.0 else 0.0
+	var target_vel := Vector2(0.0, -0.8) if gravedad > 0.0 else Vector2.ZERO
+	return calcular_autopiloto_velocidad(_nave, target_vel, 0.0, false, _nave.linear_velocity.length() > 3.5, comp_g)
 
 
 func _physics_process(delta: float) -> void:
@@ -146,13 +204,40 @@ func _physics_process(delta: float) -> void:
 
 	var comb_actual: float = float(GameState.telemetria.get("combustible", 0.0))
 
-	var raw_main := Input.get_action_strength("thrust_main")
-	var raw_rev := Input.get_action_strength("thrust_reverse")
-	var raw_left := Input.get_action_strength("rcs_left")
-	var raw_right := Input.get_action_strength("rcs_right")
-	var raw_rot_l := Input.get_action_strength("rotate_left")
-	var raw_rot_r := Input.get_action_strength("rotate_right")
-	var raw_braking := Input.is_action_pressed("action_primary")
+	var raw_main := 0.0
+	var raw_rev := 0.0
+	var raw_left := 0.0
+	var raw_right := 0.0
+	var raw_rot_l := 0.0
+	var raw_rot_r := 0.0
+	var raw_braking := false
+
+	if GameState.es_modo_automatico():
+		var mision_node := _nave.get_parent()
+		var cmd: Dictionary = {}
+		if mision_node != null and mision_node.has_method("obtener_comando_autopiloto"):
+			cmd = mision_node.obtener_comando_autopiloto(_nave, delta)
+		else:
+			cmd = _calcular_comando_autopiloto_generico(delta)
+		raw_main = clampf(float(cmd.get("main", 0.0)), 0.0, 1.0)
+		raw_rev = clampf(float(cmd.get("rev", 0.0)), 0.0, 1.0)
+		raw_left = clampf(float(cmd.get("left", 0.0)), 0.0, 1.0)
+		raw_right = clampf(float(cmd.get("right", 0.0)), 0.0, 1.0)
+		raw_rot_l = clampf(float(cmd.get("rot_l", 0.0)), 0.0, 1.0)
+		raw_rot_r = clampf(float(cmd.get("rot_r", 0.0)), 0.0, 1.0)
+		raw_braking = bool(cmd.get("brake", false))
+		var auto_fine := bool(cmd.get("fine", false))
+		if modo_fino_activo != auto_fine:
+			modo_fino_activo = auto_fine
+			GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
+	else:
+		raw_main = Input.get_action_strength("thrust_main")
+		raw_rev = Input.get_action_strength("thrust_reverse")
+		raw_left = Input.get_action_strength("rcs_left")
+		raw_right = Input.get_action_strength("rcs_right")
+		raw_rot_l = Input.get_action_strength("rotate_left")
+		raw_rot_r = Input.get_action_strength("rotate_right")
+		raw_braking = Input.is_action_pressed("action_primary")
 
 	var in_main := raw_main
 	var in_rev := raw_rev
@@ -206,15 +291,15 @@ func _physics_process(delta: float) -> void:
 		puede_propulsar = false
 		if not _sin_combustible_reportado:
 			_sin_combustible_reportado = true
-			GameState.emitir_alerta("¡Sin combustible! Propulsores principales fuera de línea.", "danger")
-			GameState.registrar_decision("La nave agotó su combustible durante las maniobras orbitales (faltaron tanques o exceso de aceleración).")
+			GameState.emitir_alerta(GameState.tr_ui("flight_no_fuel_al"), "danger")
+			GameState.registrar_decision(GameState.tr_ui("flight_no_fuel_dec"))
 
 	if hay_demanda_empuje and energia_actual <= 0.0:
 		puede_propulsar = false
 		if not _sin_energia_reportado:
 			_sin_energia_reportado = true
-			GameState.emitir_alerta("¡Batería agotada! Sin energía para control de vuelo.", "danger")
-			GameState.registrar_decision("La nave se quedó sin energía eléctrica en vuelo (faltaron paneles solares o baterías).")
+			GameState.emitir_alerta(GameState.tr_ui("flight_no_bat_al"), "danger")
+			GameState.registrar_decision(GameState.tr_ui("flight_no_bat_dec"))
 
 	var empujando_principal: bool = false
 	if puede_propulsar and hay_demanda_empuje:

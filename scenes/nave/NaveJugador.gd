@@ -148,10 +148,10 @@ func _process(_delta: float) -> void:
 func alternar_camara() -> void:
 	camara_orbital_activa = not camara_orbital_activa
 	if camara_orbital_activa:
-		GameState.emitir_alerta("Cámara orbital libre activa (arrastra el ratón o pulsa C para volver).", "info")
+		GameState.emitir_alerta(GameState.tr_ui("cam_orbit"), "info")
 	else:
 		_aplicar_camara_lateral()
-		GameState.emitir_alerta("Cámara lateral 2.5D restaurada.", "info")
+		GameState.emitir_alerta(GameState.tr_ui("cam_side"), "info")
 
 
 func _aplicar_camara_lateral() -> void:
