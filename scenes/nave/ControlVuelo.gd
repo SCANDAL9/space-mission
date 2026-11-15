@@ -24,6 +24,18 @@ var _sin_combustible_reportado: bool = false
 var _sin_energia_reportado: bool = false
 var _trayectoria_mesh: ImmediateMesh = null
 var _trayectoria_node: MeshInstance3D = null
+var _latencia_entrada_seg: float = 0.0
+var _reloj_vuelo: float = 0.0
+var _cola_comandos: Array[Dictionary] = []
+var _comando_diferido_actual: Dictionary = {
+	"main": 0.0,
+	"rev": 0.0,
+	"left": 0.0,
+	"right": 0.0,
+	"rot_l": 0.0,
+	"rot_r": 0.0,
+	"brake": false
+}
 
 
 func configurar_propulsion(nave: RigidBody3D) -> void:
@@ -75,6 +87,24 @@ func _leer_capacidades_de_gamestate() -> void:
 	modo_fino_activo = false
 	GameState.iss_progreso["modo_fino_activo"] = modo_fino_activo
 
+	var stats_actuales: Dictionary = GameState.calcular_estadisticas_nave()
+	_latencia_entrada_seg = float(stats_actuales.get("latencia_entrada_seg", 0.0)) if GameState.mision_actual == "marte" else 0.0
+	_reloj_vuelo = 0.0
+	_cola_comandos.clear()
+	_comando_diferido_actual = {
+		"main": 0.0,
+		"rev": 0.0,
+		"left": 0.0,
+		"right": 0.0,
+		"rot_l": 0.0,
+		"rot_r": 0.0,
+		"brake": false
+	}
+
+
+func obtener_latencia_seg() -> float:
+	return _latencia_entrada_seg
+
 
 func _preparar_linea_trayectoria() -> void:
 	if _nave == null:
@@ -116,13 +146,52 @@ func _physics_process(delta: float) -> void:
 
 	var comb_actual: float = float(GameState.telemetria.get("combustible", 0.0))
 
-	var in_main := Input.get_action_strength("thrust_main")
-	var in_rev := Input.get_action_strength("thrust_reverse")
-	var in_left := Input.get_action_strength("rcs_left")
-	var in_right := Input.get_action_strength("rcs_right")
-	var in_rot_l := Input.get_action_strength("rotate_left")
-	var in_rot_r := Input.get_action_strength("rotate_right")
-	var braking := Input.is_action_pressed("action_primary")
+	var raw_main := Input.get_action_strength("thrust_main")
+	var raw_rev := Input.get_action_strength("thrust_reverse")
+	var raw_left := Input.get_action_strength("rcs_left")
+	var raw_right := Input.get_action_strength("rcs_right")
+	var raw_rot_l := Input.get_action_strength("rotate_left")
+	var raw_rot_r := Input.get_action_strength("rotate_right")
+	var raw_braking := Input.is_action_pressed("action_primary")
+
+	var in_main := raw_main
+	var in_rev := raw_rev
+	var in_left := raw_left
+	var in_right := raw_right
+	var in_rot_l := raw_rot_l
+	var in_rot_r := raw_rot_r
+	var braking := raw_braking
+
+	if _latencia_entrada_seg > 0.0:
+		_reloj_vuelo += delta
+		var cmd_activo := (raw_main > 0.05 or raw_rev > 0.05 or raw_left > 0.05 or raw_right > 0.05 or raw_rot_l > 0.05 or raw_rot_r > 0.05 or raw_braking)
+		_cola_comandos.append({
+			"exec_t": _reloj_vuelo + _latencia_entrada_seg,
+			"main": raw_main,
+			"rev": raw_rev,
+			"left": raw_left,
+			"right": raw_right,
+			"rot_l": raw_rot_l,
+			"rot_r": raw_rot_r,
+			"brake": raw_braking,
+			"activo": cmd_activo
+		})
+		while not _cola_comandos.is_empty() and float(_cola_comandos[0].get("exec_t", 0.0)) <= _reloj_vuelo + 0.0001:
+			_comando_diferido_actual = _cola_comandos.pop_front()
+		in_main = float(_comando_diferido_actual.get("main", 0.0))
+		in_rev = float(_comando_diferido_actual.get("rev", 0.0))
+		in_left = float(_comando_diferido_actual.get("left", 0.0))
+		in_right = float(_comando_diferido_actual.get("right", 0.0))
+		in_rot_l = float(_comando_diferido_actual.get("rot_l", 0.0))
+		in_rot_r = float(_comando_diferido_actual.get("rot_r", 0.0))
+		braking = bool(_comando_diferido_actual.get("brake", false))
+
+		var pendientes_activos := 0
+		for item in _cola_comandos:
+			if bool(item.get("activo", false)):
+				pendientes_activos += 1
+		GameState.marte_progreso["comandos_en_cola"] = pendientes_activos
+		GameState.marte_progreso["latencia_seg"] = _latencia_entrada_seg
 
 	var hay_demanda_empuje: bool = (in_main > 0.05 or in_rev > 0.05 or in_left > 0.05 or in_right > 0.05 or in_rot_l > 0.05 or in_rot_r > 0.05 or (braking and _nave.linear_velocity.length() > 0.02))
 
