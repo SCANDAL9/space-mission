@@ -3,10 +3,17 @@ extends Node
 ## Shared game state and data contract for Odisea Orbital.
 ## Acts as the single communication bus between Hangar, Nave, Misiones, and UI.
 
+const LocalizationScript := preload("res://autoload/Localization.gd")
+
 # Señales globales para desacoplar UI y Físicas
 signal stats_actualizados
 signal alerta_mision(mensaje: String, tipo: String) # tipo: "info", "warning", "danger"
 signal mision_finalizada(exito: bool, resumen: Dictionary)
+signal idioma_cambiado(nuevo_idioma: String)
+signal modo_piloto_cambiado(nuevo_modo: String)
+
+var idioma: String = "es" # "es" o "en"
+var modo_piloto: String = "manual" # "manual" o "auto"
 
 const SCENE_SELECTOR := "res://scenes/ui/SelectorMision.tscn"
 const SCENE_HANGAR := "res://scenes/hangar/Hangar3D.tscn"
@@ -369,6 +376,64 @@ func obtener_config_mision_actual() -> Dictionary:
 	return MISIONES_CONFIG.get(mision_actual, MISIONES_CONFIG["iss"])
 
 
+func tr_ui(key: String, args: Array = []) -> String:
+	return LocalizationScript.tr_key(idioma, key, args)
+
+
+func tr_es_en(es_text: String, en_text: String) -> String:
+	return LocalizationScript.select(idioma, es_text, en_text)
+
+
+func obtener_texto_mision(id_mision: String, campo: String) -> String:
+	var cfg: Dictionary = MISIONES_CONFIG.get(id_mision, {})
+	return LocalizationScript.mission_text(idioma, id_mision, campo, str(cfg.get(campo, "")))
+
+
+func obtener_texto_pieza(id_pieza: String, campo: String) -> String:
+	var datos: Dictionary = catalogo_piezas.get(id_pieza, {})
+	return LocalizationScript.part_text(idioma, id_pieza, campo, str(datos.get(campo, "")))
+
+
+func obtener_nombre_categoria(cat_id: String) -> String:
+	return LocalizationScript.cat_label(idioma, cat_id)
+
+
+func obtener_texto_slot(slot_key: String, corto: bool = false) -> String:
+	return LocalizationScript.slot_label(idioma, slot_key, corto)
+
+
+func establecer_idioma(nuevo_idioma: String) -> void:
+	var limpio := "en" if nuevo_idioma == "en" else "es"
+	if idioma == limpio:
+		return
+	idioma = limpio
+	idioma_cambiado.emit(idioma)
+	stats_actualizados.emit()
+
+
+func alternar_idioma() -> String:
+	establecer_idioma("en" if idioma == "es" else "es")
+	return idioma
+
+
+func establecer_modo_piloto(nuevo_modo: String) -> void:
+	var limpio := "auto" if nuevo_modo == "auto" else "manual"
+	if modo_piloto == limpio:
+		return
+	modo_piloto = limpio
+	modo_piloto_cambiado.emit(modo_piloto)
+	stats_actualizados.emit()
+
+
+func alternar_modo_piloto() -> String:
+	establecer_modo_piloto("auto" if modo_piloto == "manual" else "manual")
+	return modo_piloto
+
+
+func es_modo_automatico() -> bool:
+	return modo_piloto == "auto"
+
+
 func cargar_preset_iss() -> void:
 	establecer_piezas([
 		{"id_pieza": "nucleo_comando", "grid_pos": Vector2i(0, 0)},
@@ -542,19 +607,19 @@ func calcular_estadisticas_nave(piezas: Array[Dictionary] = piezas_instaladas) -
 		centro_masa_offset = momento_ponderado / masa_total
 
 	if piezas.is_empty():
-		errores.append("No hay piezas instaladas en el Hangar.")
+		errores.append(tr_ui("gs_err_empty"))
 	if not tiene_nucleo:
-		errores.append("Falta un Núcleo de Comando en la nave.")
+		errores.append(tr_ui("gs_err_core"))
 	if not tiene_motor:
-		errores.append("Falta al menos un motor o propulsor para maniobrar.")
+		errores.append(tr_ui("gs_err_engine"))
 	if combustible_max <= 0.0 and tiene_motor:
-		errores.append("La nave necesita al menos un Tanque de Combustible.")
+		errores.append(tr_ui("gs_err_fuel"))
 	if costo_total > presupuesto_max:
-		errores.append("Presupuesto excedido ($%d / $%d)." % [costo_total, presupuesto_max])
+		errores.append(tr_ui("gs_err_budget", [costo_total, presupuesto_max]))
 	if masa_total > masa_maxima:
-		errores.append("Masa máxima excedida (%.0f kg / %.0f kg)." % [masa_total, masa_maxima])
+		errores.append(tr_ui("gs_err_mass", [masa_total, masa_maxima]))
 	if mision_actual == "sol" and not tiene_escudo_frontal:
-		errores.append("Misión Solar exige Escudo Térmico instalado al frente (ranura Arriba 0,1).")
+		errores.append(tr_ui("gs_err_sol_shield"))
 
 	return {
 		"costo_total": costo_total,
@@ -681,60 +746,114 @@ func preparar_vuelo() -> Dictionary:
 
 	var com: Vector2 = telemetria["centro_masa_offset"]
 	if com.length() >= 0.2:
-		registrar_decision("Diseño asimétrico detectado en Hangar (Centro de Masa desplazado %.2f m): provocará torque al acelerar." % com.length())
+		registrar_decision(tr_ui("gs_dec_asym", [com.length()]))
 	else:
-		registrar_decision("Diseño balanceado en Hangar (Centro de Masa %.2f m): estabilidad rotacional óptima." % com.length())
+		registrar_decision(tr_ui("gs_dec_bal", [com.length()]))
 
 	if not bool(resumen["tiene_rcs_fino"]) and mision_actual == "iss":
-		registrar_decision("Sin Propulsores RCS Finos en misión ISS: las maniobras de precisión < 0.5 m/s serán más difíciles.")
+		registrar_decision(tr_ui("gs_dec_no_rcs"))
 
 	if mision_actual == "luna" or mision_actual == "lado_oscuro":
 		if not bool(resumen.get("tiene_patas", false)):
-			registrar_decision("Sin Patas de Aterrizaje en entorno lunar: el umbral de impacto seguro baja a 2.5 m/s.")
+			registrar_decision(tr_es_en(
+				"Sin Patas de Aterrizaje en entorno lunar: el umbral de impacto seguro baja a 2.5 m/s.",
+				"No Landing Legs in lunar environment: safe touchdown threshold drops to 2.5 m/s."
+			))
 		var twr: float = float(resumen.get("twr_mision", 0.0))
 		if twr < 1.05:
-			registrar_decision("Empuje insuficiente para gravedad lunar (TWR %.2f < 1.05): la nave no podrá frenar el descenso." % twr)
+			registrar_decision(tr_es_en(
+				"Empuje insuficiente para gravedad lunar (TWR %.2f < 1.05): la nave no podrá frenar el descenso.",
+				"Insufficient thrust for lunar gravity (TWR %.2f < 1.05): ship cannot arrest descent."
+			) % twr)
 		else:
-			registrar_decision("Relación Empuje/Peso lunar adecuada (TWR %.2f): capacidad de frenado confirmada." % twr)
+			registrar_decision(tr_es_en(
+				"Relación Empuje/Peso lunar adecuada (TWR %.2f): capacidad de frenado confirmada.",
+				"Lunar Thrust-to-Weight adequate (TWR %.2f): braking capacity confirmed."
+			) % twr)
 
 	if mision_actual == "lado_oscuro":
 		if bool(resumen.get("tiene_repetidor", false)):
-			registrar_decision("Satélite Repetidor equipado: suéltalo en órbita iluminada ([R]) antes de cruzar detrás de la Luna para evitar apagón de señal.")
+			registrar_decision(tr_es_en(
+				"Satélite Repetidor equipado: suéltalo en órbita iluminada ([R]) antes de cruzar detrás de la Luna para evitar apagón de señal.",
+				"Relay Satellite equipped: deploy it in sunlit orbit ([R]) before crossing behind the Moon to avoid signal blackout."
+			))
 		else:
-			registrar_decision("Sin Satélite Repetidor en Misión Lado Oscuro: cruzar detrás de la Luna provocará pérdida total de telemetría (vuelo a ciegas).")
+			registrar_decision(tr_es_en(
+				"Sin Satélite Repetidor en Misión Lado Oscuro: cruzar detrás de la Luna provocará pérdida total de telemetría (vuelo a ciegas).",
+				"No Relay Satellite on Far Side Mission: passing behind the Moon causes total telemetry blackout (flying blind)."
+			))
 		if float(resumen.get("energia_max", 0.0)) < 150.0:
-			registrar_decision("Capacidad de batería ajustada (%.0f u) para eclipse lunar donde los paneles solares no generan." % float(resumen.get("energia_max", 0.0)))
+			registrar_decision(tr_es_en(
+				"Capacidad de batería ajustada (%.0f u) para eclipse lunar donde los paneles solares no generan.",
+				"Tight battery capacity (%.0f u) for lunar eclipse where solar panels generate no power."
+			) % float(resumen.get("energia_max", 0.0)))
 
 	if mision_actual == "sol":
 		if bool(resumen.get("tiene_escudo_frontal", false)):
-			registrar_decision("Escudo Térmico frontal armado al frente (0,1): mantén la nariz apuntando al Sol al acercarte al perihelio.")
+			registrar_decision(tr_es_en(
+				"Escudo Térmico frontal armado al frente (0,1): mantén la nariz apuntando al Sol al acercarte al perihelio.",
+				"Frontal Heat Shield mounted at front (0,1): keep nose aimed at the Sun near perihelion."
+			))
 		else:
-			registrar_decision("Sin Escudo Térmico frontal: la sonda quedará expuesta a radiación solar extrema (> 1000°C).")
+			registrar_decision(tr_es_en(
+				"Sin Escudo Térmico frontal: la sonda quedará expuesta a radiación solar extrema (> 1000°C).",
+				"No Frontal Heat Shield: probe will be exposed to extreme solar radiation (> 1000°C)."
+			))
 		if float(resumen.get("enfriamiento_total", 0.0)) > 0.0:
-			registrar_decision("Radiadores instalados (disipación -%.0f°C/s): ayudan a estabilizar temperatura tras cada barrido lateral." % float(resumen.get("enfriamiento_total", 0.0)))
+			registrar_decision(tr_es_en(
+				"Radiadores instalados (disipación -%.0f°C/s): ayudan a estabilizar temperatura tras cada barrido lateral.",
+				"Radiators installed (-%.0f°C/s cooling): help stabilize temperature after each lateral scan."
+			) % float(resumen.get("enfriamiento_total", 0.0)))
 		else:
-			registrar_decision("Sin Radiadores Térmicos: el calor acumulado tras girar será difícil de disipar.")
+			registrar_decision(tr_es_en(
+				"Sin Radiadores Térmicos: el calor acumulado tras girar será difícil de disipar.",
+				"No Thermal Radiators: heat accumulated during lateral scans will dissipate slowly."
+			))
 		if int(resumen.get("piezas_fragiles", 0)) > 0:
-			registrar_decision("Advertencia solar: %d pieza(s) frágil(es) expuesta(s) incrementan la absorción térmica." % int(resumen.get("piezas_fragiles", 0)))
+			registrar_decision(tr_es_en(
+				"Advertencia solar: %d pieza(s) frágil(es) expuesta(s) incrementan la absorción térmica.",
+				"Solar warning: %d exposed fragile part(s) increase thermal absorption."
+			) % int(resumen.get("piezas_fragiles", 0)))
 
 	if mision_actual == "marte":
 		if bool(resumen.get("tiene_paracaidas", false)):
-			registrar_decision("Paracaídas Supersónico equipado: despliégalo en atmósfera marciana ([P] / ○) para frenar antes de retropropulsar.")
+			registrar_decision(tr_es_en(
+				"Paracaídas Supersónico equipado: despliégalo en atmósfera marciana ([P] / ○) para frenar antes de retropropulsar.",
+				"Supersonic Parachute equipped: deploy it in Martian atmosphere ([P] / ○) to slow before retro-burn."
+			))
 		else:
-			registrar_decision("Sin Paracaídas Supersónico en Marte: dependerás únicamente del empuje de motores contra gravedad 3.71 m/s².")
+			registrar_decision(tr_es_en(
+				"Sin Paracaídas Supersónico en Marte: dependerás únicamente del empuje de motores contra gravedad 3.71 m/s².",
+				"No Supersonic Parachute on Mars: you rely solely on engine thrust against 3.71 m/s² gravity."
+			))
 		if bool(resumen.get("tiene_computadora", false)):
-			registrar_decision("Computadora de Vuelo equipada: latencia Tierra-Marte reducida a %.1fs y estabilización activa frente a ráfagas." % float(resumen.get("latencia_entrada_seg", 0.5)))
+			registrar_decision(tr_es_en(
+				"Computadora de Vuelo equipada: latencia Tierra-Marte reducida a %.1fs y estabilización activa frente a ráfagas.",
+				"Flight Computer equipped: Earth-Mars latency reduced to %.1fs with active gust stabilization."
+			) % float(resumen.get("latencia_entrada_seg", 0.5)))
 		else:
-			registrar_decision("Sin Computadora de Vuelo: sufrirás Input Lag completo de %.1fs en tus controles de descenso." % float(resumen.get("latencia_entrada_seg", 1.5)))
+			registrar_decision(tr_es_en(
+				"Sin Computadora de Vuelo: sufrirás Input Lag completo de %.1fs en tus controles de descenso.",
+				"No Flight Computer: you will face full %.1fs Input Lag on descent controls."
+			) % float(resumen.get("latencia_entrada_seg", 1.5)))
 		if bool(resumen.get("tiene_escudo", false)):
-			registrar_decision("Escudo Térmico instalado: protegerá el casco durante la fricción de entrada atmosférica.")
+			registrar_decision(tr_es_en(
+				"Escudo Térmico instalado: protegerá el casco durante la fricción de entrada atmosférica.",
+				"Heat Shield installed: protects hull during atmospheric entry friction."
+			))
 		else:
-			registrar_decision("Sin Escudo Térmico: entrar rápido en la atmósfera marciana elevará la temperatura peligrosamente.")
+			registrar_decision(tr_es_en(
+				"Sin Escudo Térmico: entrar rápido en la atmósfera marciana elevará la temperatura peligrosamente.",
+				"No Heat Shield: high-speed Mars atmospheric entry will heat the craft dangerously."
+			))
 		if not bool(resumen.get("tiene_patas", false)):
-			registrar_decision("Sin Patas de Aterrizaje en Marte: el límite de impacto seguro baja a 2.5 m/s.")
+			registrar_decision(tr_es_en(
+				"Sin Patas de Aterrizaje en Marte: el límite de impacto seguro baja a 2.5 m/s.",
+				"No Landing Legs on Mars: safe impact threshold drops to 2.5 m/s."
+			))
 
 	if float(resumen["balance_energetico"]) < 0.0:
-		registrar_decision("Balance energético negativo (%.1f/s): la nave dependerá de la capacidad de sus baterías." % float(resumen["balance_energetico"]))
+		registrar_decision(tr_ui("gs_dec_power_neg", [float(resumen["balance_energetico"])]))
 
 	stats_actualizados.emit()
 	return resumen
