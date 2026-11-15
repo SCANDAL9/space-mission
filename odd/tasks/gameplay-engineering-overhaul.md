@@ -19,9 +19,10 @@ Seguimiento ODD para implementar íntegramente `MEJORAS_GAMEPLAY_INGENIERIA.md` 
 - [x] **T3** (`S3`) | Route: `inline` | Commit: `T3-physics` — Físicas espaciales limpias (`OrbitalPhysics2D5.gd`, `NaveJugador.tscn/.gd`, `ControlVuelo.gd`): sin damping/freno mágico, throttle continuo, masa/`CoM` dinámicos, torque $\vec{r}\times\vec{F}$ y SAS rebalanceado.
 - [x] **T4** (`S4`) | Route: `inline` | Commit: `T4-health-log` — `ComponentHealthManager.gd`, `MissionLogBus.gd`, desprendimiento físico `RigidBody3D`, explosiones multicapa, panel Bitácora/Status en `HUD` y `ReporteFinal` + `test_component_wear_and_breakup.gd` y `test_mission_log_status.gd`.
 - [x] **T5** (`S5`) | Route: `inline` | Commit: `T5-audio-vfx` — `VFXPool3D.gd`, `screen_fx.gdshader` extendido y `AudioFX.gd` + `PauseMenu.gd` (`volumen_musica`, filtro vacío/atmósfera, SFX físicos y música adaptativa) + `test_audio_and_vfx_hooks.gd`.
-- [ ] **T6** (`S6`) | Route: `inline` | Commit: `pending` — Rediseño profundo de misiones 0–6 (`MisionLanzamiento`, `MisionISS`, `MisionLuna`, `MisionOscuro`, `MisionMarte`, `MisionSol`, `MisionRetornoTierra`) + `SurfaceRoverEVA.gd` + `OrbitalDepotManager.gd` + tests E2E y `test_rover_eva_and_refuel.gd`.
-- [ ] **T7** (`S7`) | Route: `inline` | Commit: `pending` — Gate gráfico real (`--strict`, `1280×720` y `953×513`), Crítico Visual Ciego, batería completa 15/15 en verde, limpieza `/tmp/` y cierre ODD.
+- [x] **T6** (`S6`) | Route: `inline` | Commit: `31c2485`, `c8ea1ae` — Rediseño profundo de misiones 0–6 (`MisionLanzamiento`, `MisionISS`, `MisionLuna`, `MisionOscuro`, `MisionMarte`, `MisionSol`, `MisionRetornoTierra`) + `SurfaceRoverEVA.gd` + `OrbitalDepotManager.gd` + tests E2E y `test_rover_eva_and_refuel.gd`.
+- [x] **T7** (`S7`) | Route: `inline` | Commit: `c8ea1ae` — Gate gráfico real (`--strict`, `1280×720` y `953×513`: `OVERALL_GATE=PASS proj_fails=[] scene_fails=0`), Crítico Visual Ciego (`APROBADO` 10/10), batería completa 15/15 en verde, limpieza `/tmp/` y cierre ODD.
 
 ## Log
 
 - **L1**: `revisa y haz absolutamente todo lo que dice MEJORAS_GAMEPLAY_INGENIERIA.md de punta a punta`
+- **L2**: Cierre verificado en rama `feat/gameplay-engineering-overhaul` (`c8ea1ae`): gate OpenGL `OVERALL_GATE=PASS`, Crítico Visual Ciego `APROBADO` (10/10), 15/15 suites headless en verde y limpieza de `/tmp/`.
