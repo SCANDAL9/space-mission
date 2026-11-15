@@ -221,7 +221,7 @@ func _construir_interfaz() -> void:
 func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 7)
+	vbox.add_theme_constant_override("separation", 4)
 	contenedor.add_child(vbox)
 
 	_lbl_ranuras_titulo = Label.new()
@@ -280,7 +280,7 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 
 	_lista_piezas = ItemList.new()
 	_lista_piezas.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_lista_piezas.custom_minimum_size = Vector2(0, 150)
+	_lista_piezas.custom_minimum_size = Vector2(0, 108)
 	_lista_piezas.focus_mode = Control.FOCUS_NONE
 	_lista_piezas.item_selected.connect(_on_lista_pieza_selected)
 	_lista_piezas.item_activated.connect(_on_lista_pieza_activated)
@@ -290,7 +290,7 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 	vbox.add_child(detalle_panel)
 
 	_lbl_detalle_pieza = Label.new()
-	_lbl_detalle_pieza.custom_minimum_size = Vector2(0, 74)
+	_lbl_detalle_pieza.custom_minimum_size = Vector2(0, 58)
 	_lbl_detalle_pieza.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_detalle_pieza.add_theme_font_size_override("font_size", 11)
 	_lbl_detalle_pieza.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
@@ -323,7 +323,7 @@ func _construir_panel_izquierdo(contenedor: PanelContainer) -> void:
 func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 7)
+	vbox.add_theme_constant_override("separation", 4)
 	contenedor.add_child(vbox)
 
 	_lbl_ing_titulo = Label.new()
@@ -364,9 +364,9 @@ func _construir_panel_derecho(contenedor: PanelContainer) -> void:
 
 	_btn_lanzar = Button.new()
 	_btn_lanzar.text = "LANZAR MISIÓN"
-	_btn_lanzar.custom_minimum_size = Vector2(0, 46)
+	_btn_lanzar.custom_minimum_size = Vector2(0, 38)
 	_btn_lanzar.focus_mode = Control.FOCUS_NONE
-	_btn_lanzar.add_theme_font_size_override("font_size", 16)
+	_btn_lanzar.add_theme_font_size_override("font_size", 15)
 	_btn_lanzar.pressed.connect(_on_btn_lanzar_pressed)
 	vbox.add_child(_btn_lanzar)
 

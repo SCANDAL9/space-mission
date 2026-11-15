@@ -709,18 +709,44 @@ func obtener_comando_autopiloto(nave: RigidBody3D, _delta: float) -> Dictionary:
 	var puerto: Dictionary = puertos_nodos[fase_actual_idx]
 	var puerto_pos := get_active_port_position()
 	var normal := _obtener_normal_mundo_puerto(puerto)
-	var delta_vec := Vector2(puerto_pos.x - nave.global_position.x, puerto_pos.y - nave.global_position.y)
-	var dist := delta_vec.length()
-	var est_offset := Vector2(estacion_body.global_position.x, estacion_body.global_position.y) - Vector2(nave.global_position.x, nave.global_position.y)
-	var target_pt := puerto_pos
-	# Si está del otro lado de la estación, rodear pasando por el punto exterior del puerto activo
-	if dist > 2.2 and delta_vec.normalized().dot(est_offset.normalized()) > 0.65 and dist > est_offset.length():
-		target_pt = puerto_pos + normal * 3.2
-	var to_target := Vector2(target_pt.x - nave.global_position.x, target_pt.y - nave.global_position.y)
-	var d := to_target.length()
-	var fine := dist < 2.6
-	var max_v: float = 0.34 if fine else clampf(d * 0.45, 0.45, 2.2)
-	var vel_deseada := to_target.normalized() * minf(max_v, d * 0.85) if d > 0.02 else Vector2.ZERO
+	var nave2 := Vector2(nave.global_position.x, nave.global_position.y)
+	var puerto2 := Vector2(puerto_pos.x, puerto_pos.y)
+	var normal2 := Vector2(normal.x, normal.y).normalized()
+	var est2 := Vector2(estacion_body.global_position.x, estacion_body.global_position.y) if estacion_body != null else Vector2.ZERO
+	var speed_now := Vector2(nave.linear_velocity.x, nave.linear_velocity.y).length()
+
+	var standoff := puerto2 + normal2 * 2.35
+	var u_ship := (nave2 - est2).normalized() if nave2.distance_to(est2) > 0.1 else Vector2(-1.0, 0.0)
+	var u_port := normal2 if normal2.length_squared() > 0.01 else (puerto2 - est2).normalized()
+	var align := u_ship.dot(u_port)
+
+	var rel_puerto := nave2 - puerto2
+	var axial := rel_puerto.dot(normal2)
+	var lateral := absf(rel_puerto.dot(Vector2(-normal2.y, normal2.x)))
+	var in_dock_cone := axial >= 1.1 and axial <= 3.0 and lateral <= 0.65
+
+	var fine := false
+	var vel_deseada := Vector2.ZERO
+	if in_dock_cone and speed_now <= 0.36:
+		# Aproximación final controlada (< 0.50 m/s) una vez alineada y frenada fuera del anillo
+		fine = true
+		var to_port := puerto2 - nave2
+		vel_deseada = to_port.normalized() * 0.28 if to_port.length() > 0.02 else Vector2.ZERO
+	elif align < 0.72 and nave2.distance_to(puerto2) > 2.6:
+		# Rodea la estación por órbita segura (R = 5.6 m) sin cruzar módulos ni paneles
+		var cross := u_ship.x * u_port.y - u_ship.y * u_port.x
+		var arc_sign := 1.0 if cross >= 0.0 else -1.0
+		var ang_step := atan2(u_ship.y, u_ship.x) + arc_sign * 0.65
+		var target_pt := est2 + Vector2(cos(ang_step), sin(ang_step)) * 5.6
+		var to_arc := target_pt - nave2
+		vel_deseada = to_arc.normalized() * clampf(to_arc.length() * 0.85, 0.8, 3.2) if to_arc.length() > 0.02 else Vector2.ZERO
+	else:
+		# Posicionamiento y frenado completo en el punto exterior (2.35 m) antes de entrar
+		var to_standoff := standoff - nave2
+		var d := to_standoff.length()
+		var max_v := clampf(d * 0.68, 0.18, 2.6)
+		vel_deseada = to_standoff.normalized() * minf(max_v, d * 0.7) if d > 0.05 else Vector2.ZERO
+
 	return ControlVueloScript.calcular_autopiloto_velocidad(nave, vel_deseada, 0.0, fine, false, 0.0)
 
 
